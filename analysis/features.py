@@ -7,6 +7,7 @@ from dashboard import spectrum
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("input", help="Recorded CSV file")
+    parser.add_argument("--run-id", required=True, help="Unique recording ID")
     args = parser.parse_args()
 
     data = np.atleast_1d(
@@ -33,20 +34,18 @@ def main():
         print(f"\nWindow {i + 1}: RPM = {rpm:.1f}, rotation = {rpm / 60:.2f} Hz")
 
         t = window["time_us"] / 1_000_000
-        acceleration = np.array([
-            window["ax"],
-            window["ay"],
-            window["az"],
-        ])
+        channels = ("ax", "ay", "az", "adc_raw")
+        signals = np.array([window[name] for name in channels])
 
-        result, info = spectrum(t, acceleration)
+        result, info = spectrum(t, signals)
         if result is None:
             print(info)
             continue
 
         frequencies, amplitudes = result
         
-        for axis, amplitude in zip(("ax", "ay", "az"), amplitudes):
+        for axis, amplitude in zip(channels, amplitudes):
+            unit = "ADC counts" if axis == "adc_raw" else "nominal g"
             # Local maxima: higher than neighbouring FFT bins.
             candidates = np.where(
                 (amplitude[1:-1] > amplitude[:-2])
@@ -77,25 +76,28 @@ def main():
                 frequency = frequencies[index]
                 order = frequency / (rpm / 60) if rpm > 0 else np.nan
                 peak_rows.append({
+                    "run_id": args.run_id,
                     "window": i + 1,
                     "axis": axis,
                     "mean_rpm": rpm,
                     "peak_frequency_hz": frequency,
-                    "peak_amplitude_g": amplitude[index],
-                    "rotation_order": order,
+                    "peak_amplitude": amplitude[index],
+                    "amplitude_unit": unit,
+                    "rotation_order": order
                 })
                 print(
                     f"    {frequency:.2f} Hz | "
-                    f"{amplitude[index]:.5f} nominal g | "
+                    f"{amplitude[index]:.5f} {unit} | "
                     f"{order:.2f}× rotation"
                 )
         output = Path(args.input).with_name(
-        Path(args.input).stem + "_peaks.csv"
+        Path(args.input).stem + "_multimodal_peaks.csv"
     )
 
     fields = [
-        "window", "axis", "mean_rpm",
-        "peak_frequency_hz", "peak_amplitude_g", "rotation_order",
+        "run_id", "window", "axis", "mean_rpm",
+        "peak_frequency_hz", "peak_amplitude",
+        "amplitude_unit", "rotation_order",
     ]
 
     with output.open("x", newline="") as file:
@@ -104,7 +106,6 @@ def main():
         writer.writerows(peak_rows)
 
     print(f"\nSaved peaks to {output}")
-
 
 
 if __name__ == "__main__":
