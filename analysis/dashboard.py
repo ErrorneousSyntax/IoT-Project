@@ -65,7 +65,15 @@ class Reader:
                     previous = None
                     offset = 0
                     last_flush = time.monotonic()
+                    started = time.monotonic()
+
                     while not self.stop.is_set():
+                        if (
+                            self.args.duration is not None
+                            and time.monotonic() - started >= self.args.duration
+                        ):
+                            self.message = 'Recording complete'
+                            break
                         raw = source.readline()
                         if not raw:
                             if self.args.input:
@@ -148,7 +156,10 @@ def main():
     parser.add_argument('--record', help='New CSV path; existing files are never overwritten')
     parser.add_argument('--window', type=float, default=2.0, help='Displayed window in seconds')
     parser.add_argument('--max-freq', type=float, default=500)
+    parser.add_argument('--duration', type=float, help='Stop receiving after this many seconds')
     args = parser.parse_args()
+    if args.duration is not None and args.duration <= 0:
+        parser.error('--duration must be positive')
     if args.input and not args.time_unit:
         parser.error('--input requires --time-unit; verify timestamp provenance first')
     if args.window <= 0 or args.max_freq <= 0 or args.baud <= 0:
@@ -232,6 +243,10 @@ def main():
         for i, keys in enumerate(groups):
             available = all(k in history[-1][1] for k in keys)
             data = np.array([[r[1].get(k, np.nan) for r in visible_rows] for k in keys])
+            if i == 0:  # Acceleration display and FFT only
+                data = data + np.array([0.0, 0.05, 0.125])[:, None]
+            elif i == 1:  # Current sensor zero offset
+                data = data - 1323.89
             result, info = spectrum(t, data) if available else (None, 'Sensor absent')
             for line, signal in zip(lines[i][0], data):
                 line.set_data(t - latest, signal)
