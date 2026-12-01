@@ -59,7 +59,7 @@ void IRAM_ATTR countRpmPulse() {
     portEXIT_CRITICAL_ISR(&rpmMux);
 }
 #endif
-constexpr uint32_t SAMPLE_INTERVAL_US = 1000;
+constexpr uint32_t SAMPLE_INTERVAL_US = 2000;
 uint32_t lastSample;
 bool ready = true;
 
@@ -122,12 +122,16 @@ void loop() {
 
 #if READ_IMU
     int16_t imu[6];
+    const uint32_t imuStart = micros();
     if (!readImu(imu)) return;
+    const uint32_t imuReadTime = micros() - imuStart;
 #endif
 #if READ_CURRENT
+    const uint32_t adcStart = micros();
     const int current = analogRead(CURRENT_PIN);
+    const uint32_t adcReadTime = micros() - adcStart;
 #endif
-
+    const uint32_t printStart = micros();
     Serial.printf("%lu", static_cast<unsigned long>(now));
 #if READ_IMU
     Serial.printf(",%.4f,%.4f,%.4f,%.4f,%.4f,%.4f",
@@ -145,4 +149,19 @@ void loop() {
     Serial.printf(",%.1f", rpm);
 #endif
     Serial.println();
+    const uint32_t printTime = micros() - printStart;
+    const uint32_t workTime = micros() - now;
+
+    static uint64_t totalWorkTime = 0;
+    static uint32_t sampleCount = 0;
+
+    totalWorkTime += printTime;
+    ++sampleCount;
+
+    if (sampleCount == 1000) {
+        Serial.printf("# Average work time: %.1f us\n",
+                    double(totalWorkTime) / sampleCount);
+        totalWorkTime = 0;
+        sampleCount = 0;
+    }
 }
