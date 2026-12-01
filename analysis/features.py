@@ -1,0 +1,111 @@
+import argparse
+import csv
+from pathlib import Path
+import numpy as np
+from dashboard import spectrum
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("input", help="Recorded CSV file")
+    args = parser.parse_args()
+
+    data = np.atleast_1d(
+        np.genfromtxt(args.input, delimiter=",", names=True)
+    )
+
+    time_s = data["time_us"] / 1_000_000
+    duration = time_s[-1] - time_s[0]
+    sample_rate = (len(data) - 1) / duration
+
+    samples_per_window = round(sample_rate * 2)
+    window_count = len(data) // samples_per_window
+
+    print(f"Samples: {len(data)}")
+    print(f"Sampling rate: {sample_rate:.2f} Hz")
+    print(f"Samples per 2-second window: {samples_per_window}")
+    print(f"Complete windows: {window_count}")
+    peak_rows = []  
+    for i in range(window_count):
+        start = i * samples_per_window
+        window = data[start:start + samples_per_window]
+
+        rpm = window["rpm"].mean()
+        print(f"\nWindow {i + 1}: RPM = {rpm:.1f}, rotation = {rpm / 60:.2f} Hz")
+
+        t = window["time_us"] / 1_000_000
+        acceleration = np.array([
+            window["ax"],
+            window["ay"],
+            window["az"],
+        ])
+
+        result, info = spectrum(t, acceleration)
+        if result is None:
+            print(info)
+            continue
+
+        frequencies, amplitudes = result
+        
+        for axis, amplitude in zip(("ax", "ay", "az"), amplitudes):
+            # Local maxima: higher than neighbouring FFT bins.
+            candidates = np.where(
+                (amplitude[1:-1] > amplitude[:-2])
+                & (amplitude[1:-1] >= amplitude[2:])
+            )[0] + 1
+
+            # Initial screening settings, adjustable later.
+            candidates = candidates[
+                (frequencies[candidates] >= 5.0)
+                & (amplitude[candidates] >= 0.05 * amplitude.max())
+            ]
+
+            # Rank by amplitude and keep peaks at least 2 Hz apart.
+            ranked = candidates[np.argsort(amplitude[candidates])[::-1]]
+            selected = []
+
+            for index in ranked:
+                if all(
+                    abs(frequencies[index] - frequencies[j]) >= 2.0
+                    for j in selected
+                ):
+                    selected.append(index)
+                if len(selected) == 5:
+                    break
+
+            print(f"  {axis}:")
+            for index in selected:
+                frequency = frequencies[index]
+                order = frequency / (rpm / 60) if rpm > 0 else np.nan
+                peak_rows.append({
+                    "window": i + 1,
+                    "axis": axis,
+                    "mean_rpm": rpm,
+                    "peak_frequency_hz": frequency,
+                    "peak_amplitude_g": amplitude[index],
+                    "rotation_order": order,
+                })
+                print(
+                    f"    {frequency:.2f} Hz | "
+                    f"{amplitude[index]:.5f} nominal g | "
+                    f"{order:.2f}× rotation"
+                )
+        output = Path(args.input).with_name(
+        Path(args.input).stem + "_peaks.csv"
+    )
+
+    fields = [
+        "window", "axis", "mean_rpm",
+        "peak_frequency_hz", "peak_amplitude_g", "rotation_order",
+    ]
+
+    with output.open("x", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(peak_rows)
+
+    print(f"\nSaved peaks to {output}")
+
+
+
+if __name__ == "__main__":
+    main()

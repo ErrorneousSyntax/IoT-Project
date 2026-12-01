@@ -150,18 +150,4 @@ void loop() {
 #endif
     Serial.println();
     const uint32_t printTime = micros() - printStart;
-    const uint32_t workTime = micros() - now;
-
-    static uint64_t totalWorkTime = 0;
-    static uint32_t sampleCount = 0;
-
-    totalWorkTime += printTime;
-    ++sampleCount;
-
-    if (sampleCount == 1000) {
-        Serial.printf("# Average work time: %.1f us\n",
-                    double(totalWorkTime) / sampleCount);
-        totalWorkTime = 0;
-        sampleCount = 0;
-    }
 }
