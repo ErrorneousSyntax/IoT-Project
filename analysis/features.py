@@ -15,8 +15,16 @@ def main():
     )
 
     time_s = data["time_us"] / 1_000_000
-    duration = time_s[-1] - time_s[0]
-    sample_rate = (len(data) - 1) / duration
+    intervals = np.diff(time_s)
+    valid_intervals = intervals[
+        np.isfinite(intervals) & (intervals > 0)
+    ]
+
+    if len(valid_intervals) == 0:
+        raise ValueError("No valid timestamp intervals")
+
+    typical_interval = np.median(valid_intervals)
+    sample_rate = 1 / typical_interval
 
     samples_per_window = round(sample_rate * 2)
     window_count = len(data) // samples_per_window
@@ -29,7 +37,31 @@ def main():
     for i in range(window_count):
         start = i * samples_per_window
         window = data[start:start + samples_per_window]
+        # Include neighbours to catch errors at window boundaries.
+        end = start + samples_per_window
+        check_times = time_s[max(0, start - 1):min(len(data), end + 1)]
+        spacing = np.diff(check_times)
 
+        bad_timing = (
+            not np.all(np.isfinite(check_times))
+            or np.any(check_times < 0)
+            or np.any(np.abs(spacing - typical_interval)
+                      > 0.2 * typical_interval)
+        )
+
+        bad_values = any(
+            not np.all(np.isfinite(window[name]))
+            for name in ("ax", "ay", "az", "adc_raw", "rpm")
+        )
+
+        if bad_timing or bad_values:
+            print(
+                f"WARNING: skipping window {i + 1}, "
+                f"CSV lines {start + 2}–{end + 1}: "
+                "invalid values or timestamp spacing"
+            )
+            continue
+        
         rpm = window["rpm"].mean()
         print(f"\nWindow {i + 1}: RPM = {rpm:.1f}, rotation = {rpm / 60:.2f} Hz")
 
