@@ -1,12 +1,17 @@
 #include <Arduino.h>
 
-#if READ_IMU
+#if READ_IMU //compile time switch 
 #include <Wire.h>
 
 constexpr uint8_t MPU_ADDR = 0x68;
-constexpr float ACCEL_COUNTS_PER_G = 16384.0f;
-constexpr float GYRO_COUNTS_PER_DPS = 131.0f;
+constexpr float ACCEL_COUNTS_PER_G = 16384.; //MPI6050 built in ADC outputs this number of digital count
+constexpr float GYRO_COUNTS_PER_DPS = 131.0f; // MPU6050 output degrees per section. 131 counts one per second.
 
+
+//IMU
+
+
+// configure registor on MPU
 bool writeImuRegister(uint8_t reg, uint8_t value) {
     Wire.beginTransmission(MPU_ADDR);
     Wire.write(reg);
@@ -17,9 +22,9 @@ bool writeImuRegister(uint8_t reg, uint8_t value) {
 bool setupImu() {
     Wire.begin(21, 22);
     Wire.setClock(400000);
-    if (!writeImuRegister(0x6B, 0x00)) return false;
-    delay(100);
-    return writeImuRegister(0x1A, 0x01) &&  // 184 Hz accel bandwidth
+    if (!writeImuRegister(0x6B, 0x00)) return false; // 0x6B is the power management control register
+    delay(100); // wait for wakeup
+    return writeImuRegister(0x1A, 0x01) &&  // 184 Hz ac bandwidth keeps lower freqs and damps higher ones
            writeImuRegister(0x19, 0x00) &&  // 1 kHz output
            writeImuRegister(0x1C, 0x00) &&  // +/-2 g
            writeImuRegister(0x1B, 0x00);    // +/-250 degrees/s
@@ -27,7 +32,7 @@ bool setupImu() {
 
 int16_t readImuWord() {
     const int high = Wire.read();
-    const int low = Wire.read();
+    const int low = Wire.read(); 
     return static_cast<int16_t>((high << 8) | low);
 }
 
@@ -43,7 +48,12 @@ bool readImu(int16_t (&values)[6]) {
 }
 #endif
 
+
+
+
 constexpr int CURRENT_PIN = 34;
+
+//RPM
 #if READ_RPM
 constexpr int RPM_PIN = 27;
 constexpr uint32_t RPM_INTERVAL_US = 500000;
@@ -66,8 +76,10 @@ bool ready = true;
 void setup() {
     Serial.begin(SERIAL_BAUD);
 
+// CURRENT
+
 #if READ_CURRENT
-    analogReadResolution(12);
+    analogReadResolution(12); //0-4095
     analogSetPinAttenuation(CURRENT_PIN, ADC_11db);
 #endif
 

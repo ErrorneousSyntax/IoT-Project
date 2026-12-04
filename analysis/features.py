@@ -10,9 +10,7 @@ def main():
     parser.add_argument("--run-id", required=True, help="Unique recording ID")
     args = parser.parse_args()
 
-    data = np.atleast_1d(
-        np.genfromtxt(args.input, delimiter=",", names=True)
-    )
+    data = np.atleast_1d(np.genfromtxt(args.input, delimiter=",", names=True))
 
     time_s = data["time_us"] / 1_000_000
     intervals = np.diff(time_s)
