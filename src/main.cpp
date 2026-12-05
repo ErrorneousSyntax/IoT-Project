@@ -1,17 +1,12 @@
 #include <Arduino.h>
 
-#if READ_IMU //compile time switch 
+#if READ_IMU
 #include <Wire.h>
 
 constexpr uint8_t MPU_ADDR = 0x68;
-constexpr float ACCEL_COUNTS_PER_G = 16384.; //MPI6050 built in ADC outputs this number of digital count
-constexpr float GYRO_COUNTS_PER_DPS = 131.0f; // MPU6050 output degrees per section. 131 counts one per second.
+constexpr float ACCEL_COUNTS_PER_G = 16384.0f;
+constexpr float GYRO_COUNTS_PER_DPS = 131.0f;
 
-
-//IMU
-
-
-// configure registor on MPU
 bool writeImuRegister(uint8_t reg, uint8_t value) {
     Wire.beginTransmission(MPU_ADDR);
     Wire.write(reg);
@@ -22,9 +17,9 @@ bool writeImuRegister(uint8_t reg, uint8_t value) {
 bool setupImu() {
     Wire.begin(21, 22);
     Wire.setClock(400000);
-    if (!writeImuRegister(0x6B, 0x00)) return false; // 0x6B is the power management control register
-    delay(100); // wait for wakeup
-    return writeImuRegister(0x1A, 0x01) &&  // 184 Hz ac bandwidth keeps lower freqs and damps higher ones
+    if (!writeImuRegister(0x6B, 0x00)) return false;
+    delay(100);
+    return writeImuRegister(0x1A, 0x00) &&  
            writeImuRegister(0x19, 0x00) &&  // 1 kHz output
            writeImuRegister(0x1C, 0x00) &&  // +/-2 g
            writeImuRegister(0x1B, 0x00);    // +/-250 degrees/s
@@ -32,7 +27,7 @@ bool setupImu() {
 
 int16_t readImuWord() {
     const int high = Wire.read();
-    const int low = Wire.read(); 
+    const int low = Wire.read();
     return static_cast<int16_t>((high << 8) | low);
 }
 
@@ -48,12 +43,7 @@ bool readImu(int16_t (&values)[6]) {
 }
 #endif
 
-
-
-
 constexpr int CURRENT_PIN = 34;
-
-//RPM
 #if READ_RPM
 constexpr int RPM_PIN = 27;
 constexpr uint32_t RPM_INTERVAL_US = 500000;
@@ -69,17 +59,56 @@ void IRAM_ATTR countRpmPulse() {
     portEXIT_CRITICAL_ISR(&rpmMux);
 }
 #endif
-constexpr uint32_t SAMPLE_INTERVAL_US = 2000;
+constexpr uint32_t SAMPLE_INTERVAL_US = 1000;  // 1000 Hz sampling frequency
 uint32_t lastSample;
 bool ready = true;
 
+// One set of readings, passed from the sampling loop to the printing task.
+struct Sample {
+    uint32_t time;
+#if READ_IMU
+    int16_t imu[6];
+#endif
+#if READ_CURRENT
+    int current;
+#endif
+#if READ_RPM
+    float rpm;
+#endif
+};
+QueueHandle_t sampleQueue;
+
+// Runs on core 0, so that serial printing does not delay sampling on core 1.
+void printTask(void *) {
+    Sample sample;
+    for (;;) {
+        xQueueReceive(sampleQueue, &sample, portMAX_DELAY);  // Sleeps while empty.
+        Serial.printf("%lu", static_cast<unsigned long>(sample.time));
+#if READ_IMU
+        Serial.printf(",%.4f,%.4f,%.4f,%.4f,%.4f,%.4f",
+                      sample.imu[0] / ACCEL_COUNTS_PER_G,
+                      sample.imu[1] / ACCEL_COUNTS_PER_G,
+                      sample.imu[2] / ACCEL_COUNTS_PER_G,
+                      sample.imu[3] / GYRO_COUNTS_PER_DPS,
+                      sample.imu[4] / GYRO_COUNTS_PER_DPS,
+                      sample.imu[5] / GYRO_COUNTS_PER_DPS);
+#endif
+#if READ_CURRENT
+        Serial.printf(",%d", sample.current);
+#endif
+#if READ_RPM
+        Serial.printf(",%.1f", sample.rpm);
+#endif
+        Serial.println();
+    }
+}
+
 void setup() {
+    Serial.setTxBufferSize(4096);  // Must come before begin().
     Serial.begin(SERIAL_BAUD);
 
-// CURRENT
-
 #if READ_CURRENT
-    analogReadResolution(12); //0-4095
+    analogReadResolution(12);
     analogSetPinAttenuation(CURRENT_PIN, ADC_11db);
 #endif
 
@@ -102,6 +131,8 @@ void setup() {
     Serial.print(",rpm");
 #endif
     Serial.println();
+    sampleQueue = xQueueCreate(256, sizeof(Sample));
+    xTaskCreatePinnedToCore(printTask, "print", 4096, nullptr, 1, nullptr, 0);
     lastSample = micros();
 #if READ_RPM
     pinMode(RPM_PIN, INPUT);
@@ -132,34 +163,18 @@ void loop() {
     }
 #endif
 
+    Sample sample;
+    sample.time = now;
 #if READ_IMU
-    int16_t imu[6];
-    const uint32_t imuStart = micros();
-    if (!readImu(imu)) return;
-    const uint32_t imuReadTime = micros() - imuStart;
+    if (!readImu(sample.imu)) return;
 #endif
 #if READ_CURRENT
-    const uint32_t adcStart = micros();
-    const int current = analogRead(CURRENT_PIN);
-    const uint32_t adcReadTime = micros() - adcStart;
-#endif
-    const uint32_t printStart = micros();
-    Serial.printf("%lu", static_cast<unsigned long>(now));
-#if READ_IMU
-    Serial.printf(",%.4f,%.4f,%.4f,%.4f,%.4f,%.4f",
-                  imu[0] / ACCEL_COUNTS_PER_G,
-                  imu[1] / ACCEL_COUNTS_PER_G,
-                  imu[2] / ACCEL_COUNTS_PER_G,
-                  imu[3] / GYRO_COUNTS_PER_DPS,
-                  imu[4] / GYRO_COUNTS_PER_DPS,
-                  imu[5] / GYRO_COUNTS_PER_DPS);
-#endif
-#if READ_CURRENT
-    Serial.printf(",%d", current);
+    sample.current = analogRead(CURRENT_PIN);
 #endif
 #if READ_RPM
-    Serial.printf(",%.1f", rpm);
+    sample.rpm = rpm;
 #endif
-    Serial.println();
-    const uint32_t printTime = micros() - printStart;
+    // Never wait here. If the queue is full, this sample is dropped and
+    // appears as a gap in the timestamps.
+    xQueueSend(sampleQueue, &sample, 0);
 }
