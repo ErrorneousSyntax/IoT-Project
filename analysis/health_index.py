@@ -11,12 +11,13 @@ import numpy as np
 import pandas as pd
 
 
-RAW_COLUMNS = ("time_us", "ax", "ay", "az", "gx", "gy", "gz", "adc_raw", "rpm")
-METADATA = ["run_id", "cycle", "probe_v", "cumulative_stress_min", "window"]
+RAW_COLUMNS = ("time_us", "ax", "ay", "az", "gx", "gy", "gz", "adc_raw")
+METADATA = ["run_id", "cycle", "probe_v", "cumulative_stress_min", "window", "f1_est"]
 WINDOW_SAMPLES = 2000
 EPSILON = 1e-12
 VIBRATION_ORDERS = range(1, 7)
 CURRENT_ORDERS = (6, 12)
+SEARCH_BANDS = {0.5: (120, 300), 1.0: (350, 495)}
 
 
 def feature_names(use_magnitude):
@@ -30,32 +31,42 @@ def feature_names(use_magnitude):
         )
     ]
     return vibration + ["current_log_energy_6X", "current_log_energy_12X",
-                        "current_mean_adc", "current_rms", "mean_rpm"]
+                        "current_mean_adc", "current_rms", "rpm_est"]
 
 
 def read_windows(path):
     """Return (valid windows, 2000 samples, 9 columns) and original window indices."""
     rows = []
     with path.open(newline="") as file:
-        if tuple(next(csv.reader(file), ())) != RAW_COLUMNS:
+        header = next(csv.reader(file), [])
+        if not set(RAW_COLUMNS).issubset(header):
             raise ValueError("unexpected raw CSV header")
+        required_columns = [header.index(name) for name in RAW_COLUMNS]
+        encoder_column = header.index("rpm") if "rpm" in header else None
         # Read each physical line independently so a corrupt quote cannot consume later rows.
         for line in file:
             try:
                 fields = next(csv.reader([line], strict=True))
-                if len(fields) == len(RAW_COLUMNS):
-                    rows.append([float(value) for value in fields])
-            except (ValueError, csv.Error):
+                required = [float(fields[index]) for index in required_columns]
+            except (IndexError, ValueError, csv.Error):
                 continue
+            encoder_rpm = np.nan
+            if encoder_column is not None:
+                try:
+                    encoder_rpm = float(fields[encoder_column])
+                except (IndexError, ValueError):
+                    pass  # Encoder data is optional and never affects window validity.
+            rows.append([*required, encoder_rpm])
 
-    samples = np.array(rows, dtype=float).reshape(-1, len(RAW_COLUMNS))
+    column_count = len(RAW_COLUMNS) + 1
+    samples = np.array(rows, dtype=float).reshape(-1, column_count)
     timestamps = samples[:, 0]
     finite_times = timestamps[np.isfinite(timestamps)]
     spacing = np.diff(finite_times)
     positive_spacing = spacing[np.isfinite(spacing) & (spacing > 0)]
     if not positive_spacing.size:
         print(f"WARNING: {path.stem} has no usable timestamp spacing")
-        return samples[:0].reshape(0, WINDOW_SAMPLES, len(RAW_COLUMNS)), np.array([], dtype=int), 0
+        return samples[:0].reshape(0, WINDOW_SAMPLES, column_count), np.array([], dtype=int), 0
 
     median_spacing = np.median(positive_spacing)
     # Start at the first sample at least two seconds after the recording starts.
@@ -64,9 +75,9 @@ def read_windows(path):
     )
     settled = samples[after_settling[0]:] if after_settling.size else samples[:0]
     count = len(settled) // WINDOW_SAMPLES
-    windows = settled[:count * WINDOW_SAMPLES].reshape(count, WINDOW_SAMPLES, len(RAW_COLUMNS))
+    windows = settled[:count * WINDOW_SAMPLES].reshape(count, WINDOW_SAMPLES, column_count)
     gaps = np.diff(windows[:, :, 0], axis=1)
-    valid = np.isfinite(windows).all(axis=(1, 2)) & (
+    valid = np.isfinite(windows[:, :, :-1]).all(axis=(1, 2)) & (
         (gaps > 0) & (gaps <= 1.5 * median_spacing)
     ).all(axis=1)
     return windows[valid], np.flatnonzero(valid) + 1, count - int(valid.sum())
@@ -79,6 +90,16 @@ def power_spectrum(signals):
     power = np.abs(fft) ** 2 / (len(signals) * np.sum(hann ** 2))
     power[1:-1] *= 2  # Account for negative frequencies, excluding DC and Nyquist.
     return power
+
+
+def vibration_outliers(windows):
+    """Flag windows above twice the recording median of mean-removed az RMS."""
+    if not len(windows):
+        return np.zeros(0, dtype=bool)
+    az = windows[:, :, RAW_COLUMNS.index("az")]
+    centered = az - az.mean(axis=1, keepdims=True)
+    rms = np.sqrt(np.mean(centered**2, axis=1))
+    return rms > 2 * np.median(rms)
 
 
 def log_band_energies(frequencies, power, rotation_hz, orders):
@@ -97,11 +118,26 @@ def log_band_energies(frequencies, power, rotation_hz, orders):
     return energies
 
 
-def extract_features(window, use_magnitude):
+def estimate_rotation_hz(frequencies, power, search_band):
+    """Locate the current's 6X peak and refine it using three log-power bins."""
+    low, high = search_band
+    search = (frequencies >= low) & (frequencies <= high)
+    peaks = np.flatnonzero(search[1:-1] & (power[1:-1] > power[:-2])
+                           & (power[1:-1] >= power[2:])) + 1
+    if not peaks.size:
+        return None
+    index = peaks[np.argmax(power[peaks])]
+    if power[index] < 3 * np.median(power[search]):
+        return None
+    left, center, right = np.log(np.maximum(power[index - 1:index + 2], np.finfo(float).tiny))
+    curvature = left - 2 * center + right
+    offset = 0.5 * (left - right) / curvature if curvature < 0 else 0.0
+    return (frequencies[index] + offset * (frequencies[1] - frequencies[0])) / 6
+
+
+def extract_features(window, use_magnitude, search_band):
     """Return the selected features and az/current spectra for one valid window."""
-    _, ax, ay, az, _, _, _, current, rpm = window.T
-    mean_rpm = rpm.mean()
-    rotation_hz = mean_rpm / 60
+    _, ax, ay, az, _, _, _, current, _ = window.T
     # Use this window's measured spacing to place the FFT bins in Hz.
     spacing_s = np.median(np.diff(window[:, 0])) / 1_000_000
     frequencies = np.fft.rfftfreq(WINDOW_SAMPLES, d=spacing_s)
@@ -112,6 +148,9 @@ def extract_features(window, use_magnitude):
     signals -= signals.mean(axis=0)
 
     power = power_spectrum(signals)
+    rotation_hz = estimate_rotation_hz(frequencies, power[:, -1], search_band)
+    if rotation_hz is None:
+        return None
     rms = np.sqrt(np.mean(signals**2, axis=0))
     features = []
     for channel in range(len(vibration)):
@@ -122,8 +161,8 @@ def extract_features(window, use_magnitude):
         normalised = signals[:, channel] / rms[channel] if rms[channel] else np.zeros(WINDOW_SAMPLES)
         features.extend((rms[channel], np.mean(normalised**4), np.max(np.abs(normalised))))
     features.extend(log_band_energies(frequencies, power[:, -1], rotation_hz, CURRENT_ORDERS))
-    features.extend((current.mean(), rms[-1], mean_rpm))
-    return features, frequencies, power[:, [0, -1]]
+    features.extend((current.mean(), rms[-1], 60 * rotation_hz))
+    return features, rotation_hz, frequencies, power[:, [0, -1]]
 
 
 def fit_baseline(values, shrinkage, report=False):
@@ -219,12 +258,10 @@ def plot_spectra(spectra, latest_cycle, order_grid, voltage, output):
         if not spectra.get(cycle):
             print(f"WARNING: Cycle {cycle} has no spectra with positive mean RPM at {voltage:g} V")
             continue
-        # (windows, order-grid points, 2 channels). Average available values at each order.
+        # (windows, order-grid points, 2 channels). Ignore unavailable orders.
         aligned = np.asarray(spectra[cycle])
-        counts = np.isfinite(aligned).sum(axis=0)
-        mean = np.full(counts.shape, np.nan)
-        np.divide(np.nansum(aligned, axis=0), counts, out=mean, where=counts > 0)
-        for ax, power in zip(axes, mean.T):
+        median = np.ma.median(np.ma.masked_invalid(aligned), axis=0).filled(np.nan)
+        for ax, power in zip(axes, median.T):
             ax.plot(order_grid, power, label=f"Cycle {cycle}")
 
     for ax, channel, unit in zip(axes, ("az", "adc_raw"), ("nominal g", "ADC counts")):
@@ -235,14 +272,27 @@ def plot_spectra(spectra, latest_cycle, order_grid, voltage, output):
             ax.legend()
     axes[-1].set(xlabel="Rotation order (f / f1)", xlim=(0, order_grid[-1]),
                  xticks=[0, *VIBRATION_ORDERS, 8, 10, 12, 14])
-    fig.suptitle(f"Mean order spectra at {voltage:g} V")
+    fig.suptitle(f"Median order spectra at {voltage:g} V")
     fig.savefig(output / f"spectra_{voltage:g}V.png", dpi=150)
+    plt.close(fig)
+
+
+def plot_speed(table, voltage, output):
+    fig, ax = plt.subplots(figsize=(8, 4.5), layout="constrained")
+    ax.scatter(table.cycle, table.rpm_est, s=15, alpha=0.45, label="Windows")
+    medians = table.groupby("cycle").rpm_est.median()
+    ax.plot(medians.index, medians, "o-", label="Cycle median")
+    ax.set(xlabel="Cycle", ylabel="Estimated speed (RPM)", title=f"Current-based speed at {voltage:g} V")
+    ax.set_xticks(medians.index)
+    ax.grid(alpha=0.2)
+    ax.legend()
+    fig.savefig(output / f"rpm_est_{voltage:g}V.png", dpi=150)
     plt.close(fig)
 
 
 def save_summary(table, metrics, thresholds, healthy_alarm_rates, voltage, output):
     grouped = table.groupby("cycle")
-    summary = grouped.mean_rpm.agg(windows="size", mean_rpm="mean")
+    summary = grouped.rpm_est.agg(windows="size", mean_rpm_est="mean")
     summary["current_mean_adc"] = grouped.current_mean_adc.mean()
     for metric, threshold, healthy_rate in zip(metrics, thresholds, healthy_alarm_rates):
         name = metric.lower()
@@ -274,7 +324,10 @@ def main():
     parser.add_argument("--include-mean-current", action="store_true",
                         help="Include mean current in both distance metrics")
     parser.add_argument("--include-rpm", action="store_true",
-                        help="Include mean RPM in both distance metrics")
+                        help="Include estimated RPM in both distance metrics")
+    parser.add_argument("--six-x-range", "--search-band", dest="search_band",
+                        type=float, nargs=2, metavar=("LOW_HZ", "HIGH_HZ"),
+                        help="Override the 6X current peak search limits in Hz")
     parser.add_argument("--threshold-percentile", type=float, default=95,
                         help="Held-out healthy distance percentile for alarms (default: 95)")
     args = parser.parse_args()
@@ -282,6 +335,11 @@ def main():
         parser.error("--shrinkage must be between 0 and 1")
     if not 0 <= args.threshold_percentile <= 100:
         parser.error("--threshold-percentile must be between 0 and 100")
+    search_band = args.search_band if args.search_band is not None else SEARCH_BANDS[args.probe_v]
+    low_hz, high_hz = search_band
+    if not np.isfinite(search_band).all() or not 0 < low_hz < high_hz:
+        parser.error("--six-x-range requires two finite limits with 0 < LOW_HZ < HIGH_HZ")
+    print(f"Searching for the 6X current peak at {low_hz:g}–{high_hz:g} Hz")
 
     data_dir = args.runs.parent
     try:
@@ -320,19 +378,53 @@ def main():
         except (OSError, ValueError) as error:
             print(f"WARNING: {run.run_id}: {error}. Kept 0 windows.")
             continue
-        print(f"{run.run_id}: kept {len(windows)} windows, rejected {rejected}")
-        for index, window in zip(indices, windows):
-            features, frequencies, power = extract_features(window, args.use_magnitude)
+        outliers = vibration_outliers(windows)
+        rms_rejected = int(outliers.sum())
+        rejected += rms_rejected
+        candidates = []
+        for index, window in zip(indices[~outliers], windows[~outliers]):
+            result = extract_features(window, args.use_magnitude, search_band)
+            if result is None:
+                print(f"WARNING: {run.run_id} window {index}: "
+                      f"no clear current peak at {low_hz:g}–{high_hz:g} Hz")
+                rejected += 1
+                continue
+            candidates.append((index, window[:, -1], result))
+
+        # Compare estimates only with other usable windows from the same recording.
+        median_f1 = np.median([result[1] for _, _, result in candidates]) if candidates else np.nan
+        kept = 0
+        speed_rejected = 0
+        encoder_checks = []
+        for index, encoder, result in candidates:
+            features, rotation_hz, frequencies, power = result
+            if not 0.97 * median_f1 <= rotation_hz <= 1.03 * median_f1:
+                speed_rejected += 1
+                continue
+            kept += 1
             records.append([run.run_id, run.cycle, run.probe_v,
-                            run.cumulative_stress_min, index, *features])
-            rotation_hz = features[-1] / 60
-            if rotation_hz > 0:
-                # Align each window in orders before averaging spectra across windows.
-                aligned = np.column_stack([
-                    np.interp(order_grid, frequencies / rotation_hz, channel, right=np.nan)
-                    for channel in power.T
-                ])
-                spectra.setdefault(run.cycle, []).append(aligned)
+                            run.cumulative_stress_min, index, rotation_hz, *features])
+            encoder = encoder[np.isfinite(encoder)]
+            if np.any(encoder):
+                encoder_checks.append((encoder.mean(), features[-1]))
+            # Align each window in orders before averaging spectra across windows.
+            aligned = np.column_stack([
+                np.interp(order_grid, frequencies / rotation_hz, channel, right=np.nan)
+                for channel in power.T
+            ])
+            spectra.setdefault(run.cycle, []).append(aligned)
+        median_rpm = f"{60 * median_f1:.2f} RPM" if candidates else "unavailable"
+        print(f"{run.run_id}: median rpm_est {median_rpm}; "
+              f"kept {kept} windows, rejected {rejected + speed_rejected} "
+              f"({rms_rejected} above 2x median az RMS, "
+              f"{speed_rejected} more than 3% from median estimated speed)")
+        if encoder_checks:
+            encoder_rpm, estimated_rpm = np.asarray(encoder_checks).T
+            difference = estimated_rpm - encoder_rpm
+            print(f"  Encoder check ({len(difference)} windows): mean encoder {encoder_rpm.mean():.2f} RPM, "
+                  f"mean estimate {estimated_rpm.mean():.2f} RPM, "
+                  f"mean estimate minus encoder {difference.mean():+.2f} RPM, "
+                  f"max absolute difference {np.abs(difference).max():.2f} RPM")
 
     names = feature_names(args.use_magnitude)
     table = pd.DataFrame(records, columns=METADATA + names)
@@ -359,6 +451,10 @@ def main():
             saved_features = pd.concat([other_voltage, table], ignore_index=True)
     saved_features.to_csv(feature_file, index=False)
     print(f"Saved {len(table)} feature rows for {args.probe_v:g} V to {feature_file}")
+
+    output = data_dir / "plots" / "health"
+    output.mkdir(parents=True, exist_ok=True)
+    plot_speed(table, args.probe_v, output)
 
     baseline = table.cycle.to_numpy() == 0
     if baseline.sum() < 2:
@@ -387,14 +483,14 @@ def main():
             print(f"Dropping feature with cycle 0 standard deviation below 1e-9: {name}")
 
     mean_current = np.array([name == "current_mean_adc" for name in names])
-    mean_rpm = np.array([name == "mean_rpm" for name in names])
-    heatmap_columns = variable | mean_current | mean_rpm
+    estimated_rpm = np.array([name == "rpm_est" for name in names])
+    heatmap_columns = variable | mean_current | estimated_rpm
     heatmap_names = [name for name, show in zip(names, heatmap_columns) if show]
     # Show near-constant mean current and RPM deviations in their original units.
     heatmap_scale = np.where(variable, baseline_sd, 1.0)
     heatmap_z = ((values - values[fit_mask].mean(axis=0)) / heatmap_scale)[:, heatmap_columns]
 
-    keep = variable & (~mean_current | args.include_mean_current) & (~mean_rpm | args.include_rpm)
+    keep = variable & (~mean_current | args.include_mean_current) & (~estimated_rpm | args.include_rpm)
     if not keep.any():
         print("WARNING: No features remain for fitting")
         return
@@ -432,8 +528,6 @@ def main():
             print(f"Cycle 0 held-out {metric} false-alarm rate: {rate:.1%} "
                   f"({len(healthy_evaluation)} windows evaluated)")
 
-    output = data_dir / "plots" / "health"
-    output.mkdir(parents=True, exist_ok=True)
     plot_distances(table, thresholds, args.threshold_percentile, metrics, args.probe_v, output)
     plot_feature_trends(table, heatmap_z, heatmap_names, args.probe_v, output)
     plot_spectra(spectra, table.cycle.max(), order_grid, args.probe_v, output)
