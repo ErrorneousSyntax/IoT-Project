@@ -54,10 +54,16 @@ The directory receives the raw captures, per-recording
 metrics, and `radio_comparison.csv`. Radio-on captures require an MQTT test
 publish before and during recording. Use `probe_radio.py report --output
 data/radio_probe_m02` to reanalyze the saved CSVs. Supply the same `--pairs`
-value if you changed the default of five.
+value if you changed the default of one. The default is four 10-second
+recordings, one for each radio and motor condition.
 
-The report compares the median paired radio-on minus radio-off change with
-the 95th percentile of absolute differences between reference recordings.
-At 1.0 V it uses the M02 cycle 0 recordings and saved model. For the stationary
-motor it compares noise floor and RMS against repeated stationary radio-off
-probes. The experiment measures the combined Wi-Fi and MQTT workload.
+The report prints a two-row radio-off versus radio-on table and saves it to
+`radio_comparison.csv`. The one-line decision is in `radio_verdict.txt`.
+`radio_health_distances.png` compares the 1.0 V Euclidean and Mahalanobis
+window scores, their medians, and the M02 alarm thresholds.
+
+At 1.0 V the reference spread uses the 95th percentile of absolute differences
+between M02 cycle 0 recording medians. The default motor-off check estimates
+spread from windows within its one radio-off recording. Mahalanobis distance
+requires rotation. The verdict applies to the configured MQTT test-publish
+workload.

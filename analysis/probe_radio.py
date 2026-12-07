@@ -25,6 +25,7 @@ VOLTAGES = ("motor_off", "1V")
 RADIOS = ("off", "on")
 MIN_WINDOWS = 3
 METRICS = ("noise_floor_db", "current_rms_counts", "mahalanobis")
+DEFAULT_PAIRS = 1
 
 
 def capture(port, duration, radio, path):
@@ -154,7 +155,7 @@ def measure(path, condition, model):
         windows = windows[~health.vibration_outliers(windows)]
         rms = np.std(windows[:, :, health.RAW_COLUMNS.index("adc_raw")], axis=1)
         rpms = [None] * len(windows)
-        mahalanobis = np.nan
+        distances = np.empty((0, 2))
     else:
         table, _ = health.extract_recording(path.stem, path, search_band)
         windows = windows[np.searchsorted(indices, table.window.to_numpy(dtype=int))]
@@ -162,14 +163,16 @@ def measure(path, condition, model):
         rpms = table.rpm_est
         parameters = [np.asarray(model[key]) for key in ("mu", "sigma", "R_inv")]
         _, distances = health.distances(table, model["feature_names"], *parameters)
-        mahalanobis = np.median(distances[:, 1]) if len(table) else np.nan
     if len(windows) < MIN_WINDOWS:
         raise ValueError(f"{path}: only {len(windows)} usable windows, need {MIN_WINDOWS}")
     floor = [noise_floor(window, rpm, search_band) for window, rpm in zip(windows, rpms)]
-    return {
+    medians = {
         "windows": len(windows), "noise_floor_db": np.median(floor),
-        "current_rms_counts": np.median(rms), "mahalanobis": mahalanobis,
+        "current_rms_counts": np.median(rms),
+        "mahalanobis": np.median(distances[:, 1]) if len(distances) else np.nan,
     }
+    return medians, {"noise_floor_db": floor, "current_rms_counts": rms,
+                     "distances": distances}
 
 
 def normal_spread(reference):
@@ -179,8 +182,31 @@ def normal_spread(reference):
     return np.percentile(np.abs(values[left] - values[right]), 95)
 
 
+def plot_distances(output, captures, model):
+    """Show per-window 1 V distances and compare each radio state's median."""
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4), layout="constrained")
+    for column, (ax, metric) in enumerate(zip(axes, health.METRICS)):
+        for position, radio in enumerate(RADIOS):
+            values = np.concatenate(captures[radio])[:, column]
+            offsets = np.linspace(-0.08, 0.08, len(values))
+            color = ("tab:blue", "tab:orange")[position]
+            ax.scatter(position + offsets, values, color=color, alpha=0.7, label=None)
+            ax.hlines(np.median(values), position - 0.18, position + 0.18,
+                      colors=color, linewidth=3, label="Median" if position == 0 else None)
+        ax.axhline(model["thresholds"][metric], color="0.35", linestyle="--",
+                   label="M02 alarm threshold")
+        ax.set(title=metric.title(), ylabel="Distance", xlim=(-0.4, 1.4),
+               xticks=[0, 1], xticklabels=["Radio off", "Radio on"])
+        ax.legend(loc="best")
+    fig.suptitle("1.0 V health distances")
+    fig.savefig(output / "radio_health_distances.png", dpi=150)
+    plt.close(fig)
+
+
 def report(output, pairs):
-    """Compare paired on-minus-off shifts with the appropriate healthy reference spread."""
+    """Summarize measured changes and check them against the radio-off spread."""
     model_path = health.DATA / "models" / "M02_baseline.json"
     model = json.loads(model_path.read_text())
     if model["motor"] != "M02" or model["probe_v"] != 1.0:
@@ -188,57 +214,65 @@ def report(output, pairs):
     run_ids = model["baseline_run_ids"]
     if len(run_ids) < 3:
         raise ValueError("need at least three M02 baseline recordings to estimate healthy spread")
+
     baseline = pd.DataFrame([
-        {"recording": run_id, **measure(health.DATA / "runs" / f"{run_id}.csv", "1V", model)}
+        measure(health.DATA / "runs" / f"{run_id}.csv", "1V", model)[0]
         for run_id in run_ids
     ])
-    probes = pd.DataFrame([
-        {"pair": pair, "condition": condition, "radio": radio,
-         **measure(output / f"pair_{pair:02d}_{condition}_{radio}.csv", condition, model)}
-        for pair in range(1, pairs + 1) for condition in VOLTAGES for radio in RADIOS
-    ])
-    rows = []
+    probe_rows = []
+    stationary_off = {}
+    captures = {radio: [] for radio in RADIOS}
+    for pair in range(1, pairs + 1):
+        for condition in VOLTAGES:
+            for radio in RADIOS:
+                path = output / f"pair_{pair:02d}_{condition}_{radio}.csv"
+                medians, windows = measure(path, condition, model)
+                probe_rows.append({"pair": pair, "condition": condition, "radio": radio, **medians})
+                if condition == "1V":
+                    captures[radio].append(windows["distances"])
+                elif radio == "off":
+                    stationary_off[pair] = windows
+    probes = pd.DataFrame(probe_rows)
+    labels = {
+        "noise_floor_db": "Noise floor (dB re ADC count²/Hz)",
+        "current_rms_counts": "Current RMS (ADC counts)",
+        "mahalanobis": "Median Mahalanobis",
+    }
+    rows, exceeded = [], []
     for condition in VOLTAGES:
         group = probes[probes.condition == condition]
         off = group[group.radio == "off"].set_index("pair")
         on = group[group.radio == "on"].set_index("pair")
-        for metric in METRICS:
-            stationary = condition == "motor_off"
-            applicable = not (stationary and metric == "mahalanobis")
-            reference = off[metric] if stationary else baseline[metric]
-            delta = on[metric] - off[metric]
-            spread = normal_spread(reference) if applicable else np.nan
-            shift = delta.median() if applicable else np.nan
-            status = "N/A"
-            if applicable:
-                status = "BEYOND SPREAD" if abs(shift) > spread else "WITHIN SPREAD"
-            rows.append({
-                "condition": condition, "metric": metric,
-                "reference": ("stationary radio-off" if stationary else "M02 cycle 0") if applicable else "",
-                "reference_median": reference.median() if applicable else np.nan,
-                "off_median": off[metric].median() if applicable else np.nan,
-                "on_median": on[metric].median() if applicable else np.nan,
-                "paired_shift": shift, "normal_spread_p95": spread,
-                "pairs_beyond_spread": int((delta.abs() > spread).sum()) if applicable else None,
-                "verdict": status,
-            })
+        label = "Motor off" if condition == "motor_off" else "1.0 V"
+        row = {"Motor": label}
+        for metric, heading in labels.items():
+            row[f"{heading} off"] = off[metric].median() if off[metric].notna().any() else np.nan
+            row[f"{heading} on"] = on[metric].median() if on[metric].notna().any() else np.nan
+            if condition == "motor_off" and metric == "mahalanobis":
+                continue
+            # Use historical recording medians at 1 V. With one stationary
+            # recording, its radio-off windows give a within-capture reference.
+            if condition == "1V":
+                spread = normal_spread(baseline[metric])
+            else:
+                spread = normal_spread(off[metric] if pairs > 1 else stationary_off[1][metric])
+            row[f"{heading} spread"] = spread
+            if ((on[metric] - off[metric]).abs() > spread).any():
+                exceeded.append(f"{label} {heading}")
+        rows.append(row)
+
     summary = pd.DataFrame(rows)
-    threshold = model["thresholds"]["mahalanobis"]
-    probes["above_mahalanobis_threshold"] = [
-        "" if pd.isna(value) else value > threshold for value in probes.mahalanobis
-    ]
-    baseline.to_csv(output / "m02_baseline_reference.csv", index=False)
+    if exceeded:
+        verdict = f"Outside radio-off spread ({', '.join(exceeded)}). Capture with radio off and send afterwards."
+    else:
+        verdict = "Within radio-off spread. Publish while sampling under the tested MQTT workload."
     probes.to_csv(output / "probe_metrics.csv", index=False)
     summary.to_csv(output / "radio_comparison.csv", index=False)
-    print(summary.to_string(index=False, na_rep="—", float_format=lambda number: f"{number:.3f}"))
-    print(f"Saved M02 Mahalanobis alarm threshold: {threshold:.3f}")
-    for radio in RADIOS:
-        values = probes.loc[(probes.condition == "1V") & (probes.radio == radio), "mahalanobis"]
-        print(f"Radio {radio}: {(values > threshold).sum()}/{len(values)} 1 V probe medians above threshold")
-    print("Normal spread is the 95th percentile of absolute differences between reference "
-          "recording medians. The comparison uses the median signed paired shift.")
-    print("The spinning reference uses saved-model distances on its training runs. "
-          "Stationary probes use stationary radio-off spread and have no Mahalanobis score.")
+    plot_distances(output, captures, model)
+    (output / "radio_verdict.txt").write_text(verdict + "\n")
+    columns = ["Motor", *[f"{heading} {radio}" for heading in labels.values() for radio in RADIOS]]
+    print(summary[columns].to_string(index=False, na_rep="N/A", float_format=lambda number: f"{number:.3f}"))
+    print(verdict)
 
 
 def main():
@@ -247,16 +281,17 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     record_parser = commands.add_parser("record", help="upload builds, capture probes, and report")
     record_parser.add_argument("--port", required=True)
-    record_parser.add_argument("--duration", type=float, default=25, help="seconds per probe (default: 25)")
+    record_parser.add_argument("--duration", type=float, default=10, help="seconds per probe (default: 10)")
     record_parser.add_argument("--pio", default=shutil.which("pio") or
                                str(Path.home() / ".platformio/penv/bin/pio"))
     report_parser = commands.add_parser("report", help="analyze a previously recorded directory")
     for command in (record_parser, report_parser):
         command.add_argument("--output", type=Path, required=True, help="probe directory")
-        command.add_argument("--pairs", type=int, default=5, help="matched pairs per motor condition")
+        command.add_argument("--pairs", type=int, default=DEFAULT_PAIRS,
+                             help="matched pairs per motor condition (default: 1)")
     args = parser.parse_args()
-    if args.pairs < 3:
-        parser.error("--pairs must be at least 3 to estimate stationary spread")
+    if args.pairs < 1:
+        parser.error("--pairs must be at least 1")
     try:
         if args.command == "record":
             if not np.isfinite(args.duration) or args.duration < 10:
