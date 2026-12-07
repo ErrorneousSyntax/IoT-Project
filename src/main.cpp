@@ -1,5 +1,23 @@
 #include <Arduino.h>
 
+#ifndef ENABLE_RADIO
+#define ENABLE_RADIO 1
+#endif
+
+#if ENABLE_RADIO
+#include <time.h>
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include "secrets.h"
+
+const char* MQTT_HOST = "192.168.1.230";
+const uint16_t MQTT_PORT = 1883;
+
+WiFiClient mqttTransport;
+PubSubClient mqttClient(mqttTransport);
+#endif
+
+
 #if READ_IMU
 #include <Wire.h>
 
@@ -103,9 +121,83 @@ void printTask(void *) {
     }
 }
 
+#if ENABLE_RADIO
+void mqttTask(void *) {
+    const String clientId = "modip-" + WiFi.macAddress();
+    uint32_t lastAttempt = millis() - 5000;
+    uint32_t lastPublish = millis();
+
+    for (;;) {
+        if (WiFi.status() == WL_CONNECTED) {
+            if (!mqttClient.connected()) {
+                if (millis() - lastAttempt >= 5000) {
+                    Serial.println("MQTT: connecting...");
+
+                    if (mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASS)) {
+                        Serial.println("MQTT: connected");
+                        lastPublish = millis() - 5000;
+                    } else {
+                        Serial.printf("MQTT: failed, state=%d\n",
+                                      mqttClient.state());
+                    }
+                    lastAttempt = millis();
+                }
+            }
+
+            if (mqttClient.connected()) {
+                mqttClient.loop();
+
+                if (millis() - lastPublish >= 5000) {
+                    lastPublish = millis();
+                    const bool sent = mqttClient.publish(
+                        "modip/test", "hello from ESP32"
+                    );
+                    Serial.println(sent
+                        ? "MQTT: test sent"
+                        : "MQTT: publish failed");
+                }
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+}
+#endif
+
+
+
 void setup() {
     Serial.setTxBufferSize(4096);  // Must come before begin().
     Serial.begin(SERIAL_BAUD);
+
+#if ENABLE_RADIO
+    WiFi.mode(WIFI_STA); //station mode - joining the network not as its own network
+    WiFi.setAutoReconnect(true);
+    WiFi.begin(WIFI_SSID, WIFI_PASS);
+    unsigned long wifiStart = millis();
+    mqttClient.setServer(MQTT_HOST, MQTT_PORT);
+
+    while (WiFi.status() != WL_CONNECTED &&
+        millis() - wifiStart < 15000) {
+        delay(500);
+        Serial.print(".");
+    }
+
+    if (WiFi.status() == WL_CONNECTED) {
+        Serial.print("\nWi-Fi connected. IP: ");
+        Serial.println(WiFi.localIP());
+        configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+        struct tm timeinfo;
+        if (getLocalTime(&timeinfo, 15000)) {
+            Serial.print("UTC time: ");
+            Serial.println(&timeinfo, "%Y-%m-%d %H:%M:%S");
+        } else {
+            Serial.println("Time sync failed.");
+        }
+    } else {
+        Serial.println("\nWi-Fi connection timed out.");
+    }
+#endif
 
 #if READ_CURRENT
     analogReadResolution(12);
@@ -138,6 +230,14 @@ void setup() {
     pinMode(RPM_PIN, INPUT);
     lastRpmUpdate = lastSample;
     attachInterrupt(digitalPinToInterrupt(RPM_PIN), countRpmPulse, RISING);
+#endif
+
+#if ENABLE_RADIO
+    if (xTaskCreatePinnedToCore(
+            mqttTask, "mqtt", 4096, nullptr, 1, nullptr, 0
+        ) != pdPASS) {
+        Serial.println("ERROR: MQTT task creation failed");
+    }
 #endif
 }
 
