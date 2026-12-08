@@ -1,5 +1,6 @@
 #include "health_math.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -7,8 +8,14 @@
 #include <string>
 #include <vector>
 
+#ifdef HEALTH_INTEGER_TIMESTAMPS
+using Timestamp = std::uint32_t;
+#else
+using Timestamp = double;
+#endif
+
 struct Sample {
-    double time_us;
+    Timestamp time_us;
     double vibration;
     double adc;
 
@@ -22,7 +29,7 @@ int main(int argc, char** argv) {
     std::vector<Sample> samples;
     std::string time, az, adc;
     while (std::cin >> time >> az >> adc) {
-        samples.push_back({std::strtod(time.c_str(), nullptr),
+        samples.push_back({static_cast<Timestamp>(std::strtod(time.c_str(), nullptr)),
                            std::strtod(az.c_str(), nullptr),
                            std::strtod(adc.c_str(), nullptr)});
     }

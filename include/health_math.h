@@ -1,9 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
+#include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -13,7 +17,7 @@ namespace health {
 
 constexpr std::size_t WindowSize = 2000;
 constexpr std::size_t NyquistBin = WindowSize / 2;
-constexpr std::size_t RawFeatureCount = 11;
+constexpr std::size_t RawFeatureCount = 10;
 constexpr double SettlingUs = 2000000.0;
 constexpr double Pi = 3.14159265358979323846;
 constexpr double Missing = std::numeric_limits<double>::quiet_NaN();
@@ -37,6 +41,8 @@ struct WindowScore {
     double rpm;
 };
 
+using ModelFeatures = std::array<double, model::FeatureCount>;
+
 struct Result {
     Verdict verdict = Verdict::NoData;
     std::vector<WindowScore> windows;
@@ -58,6 +64,19 @@ double median(std::vector<T>& values) {
     if (values.size() % 2) return *middle;
     const double lower = *std::max_element(values.begin(), middle);
     return (lower + *middle) / 2.0;
+}
+
+template <typename Sample>
+using GapValue = typename std::conditional<std::is_integral<decltype(Sample::time_us)>::value,
+                                           std::uint16_t, double>::type;
+
+template <typename T>
+T stored_gap(double gap) {
+    return static_cast<T>(std::min(gap, static_cast<double>(std::numeric_limits<T>::max())));
+}
+
+inline double hann_value(std::size_t index) {
+    return 0.5 - 0.5 * std::cos(2.0 * Pi * index / (WindowSize - 1));
 }
 
 struct Window {
@@ -97,6 +116,11 @@ class Spectrum {
 public:
     Spectrum(const double* signal, double bin_hz, double normalizer, void (*service)())
         : signal_(signal), bin_hz_(bin_hz), normalizer_(normalizer), service_(service) {
+        reset();
+    }
+
+    void reset() {
+        computed_ = 0;
         std::fill(cache_, cache_ + NyquistBin + 1, Missing);
     }
 
@@ -121,6 +145,8 @@ private:
 
 inline double estimate_f1(Spectrum& current) {
     std::vector<double> band_power;
+    band_power.reserve(static_cast<std::size_t>(
+        std::min<double>(NyquistBin, (model::SearchHigh - model::SearchLow) / current.frequency(1))) + 1);
     std::size_t peak = 0;
     double maximum = -1.0;
     for (std::size_t bin = 0; bin <= NyquistBin; ++bin) {
@@ -163,35 +189,31 @@ inline double order_energy(Spectrum& spectrum, double f1, unsigned order) {
 // Samples provide time_us, az() and current(). The host uses doubles for the
 // recorded CSV values; firmware stores integer sensor readings to save RAM.
 template <typename Sample>
-bool extract(const Sample* samples, const Window& window, const double* hann,
-             double normalizer, Candidate& candidate, void (*service)()) {
-    std::vector<double> az(WindowSize), adc(WindowSize);
-    double fourth = 0;
+bool extract(const Sample* samples, const Window& window, double normalizer,
+             Candidate& candidate, void (*service)()) {
+    std::vector<double> signal(WindowSize);
     for (std::size_t i = 0; i < WindowSize; ++i) {
-        const double centered = samples[window.start + i].az() - window.az_mean;
-        az[i] = centered * hann[i];
-        adc[i] = (samples[window.start + i].current() - window.adc_mean) * hann[i];
-        if (window.az_rms != 0.0) {
-            const double z = centered / window.az_rms;
-            fourth += (z * z) * (z * z);
-        }
+        signal[i] = (samples[window.start + i].current() - window.adc_mean) * hann_value(i);
     }
-    // Cache allocation is on the heap so Arduino's loop task stack stays small.
-    std::vector<Spectrum> spectra;
-    spectra.reserve(2);
-    spectra.emplace_back(az.data(), window.bin_hz, normalizer, service);
-    spectra.emplace_back(adc.data(), window.bin_hz, normalizer, service);
-    candidate.f1 = estimate_f1(spectra[1]);
+    // Keep one cache off the Arduino loop stack and reuse it for both channels.
+    std::unique_ptr<Spectrum> spectrum(new Spectrum(signal.data(), window.bin_hz, normalizer, service));
+    candidate.f1 = estimate_f1(*spectrum);
     if (std::isnan(candidate.f1)) return false;
     candidate.index = window.index;
+    // Follow health_index.py's SCORE_FEATURES order, including the optional 12X band.
+    candidate.features[7] = order_energy(*spectrum, candidate.f1, 6);
+    candidate.features[8] = order_energy(*spectrum, candidate.f1, 12);
+    candidate.features[9] = window.adc_rms;
+
+    for (std::size_t i = 0; i < WindowSize; ++i) {
+        const double centered = samples[window.start + i].az() - window.az_mean;
+        signal[i] = centered * hann_value(i);
+    }
+    spectrum->reset();
     for (unsigned order = 1; order <= 6; ++order) {
-        candidate.features[order - 1] = order_energy(spectra[0], candidate.f1, order);
+        candidate.features[order - 1] = order_energy(*spectrum, candidate.f1, order);
     }
     candidate.features[6] = window.az_rms;
-    candidate.features[7] = fourth / WindowSize;
-    candidate.features[8] = order_energy(spectra[1], candidate.f1, 6);
-    candidate.features[9] = order_energy(spectra[1], candidate.f1, 12);
-    candidate.features[10] = window.adc_rms;
     return true;
 }
 
@@ -215,20 +237,22 @@ inline WindowScore distances(const Candidate& candidate) {
 
 template <typename Sample>
 Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
-             void (*service)() = nullptr) {
+             void (*service)() = nullptr, ModelFeatures* kept_features = nullptr,
+             std::size_t feature_capacity = 0) {
     Result result;
     double first = Missing;
     double previous = Missing;
     double usual_spacing;
     {
-        // Keep the embedded scratch array at the same width as its timestamps.
-        std::vector<decltype(Sample::time_us)> spacing;
+        // Firmware stores intervals as saturated 16-bit microseconds.
+        std::vector<GapValue<Sample>> spacing;
         spacing.reserve(count);
         for (std::size_t i = 0; i < count; ++i) {
             const double time = samples[i].time_us;
             if (!std::isfinite(time)) continue;
             if (std::isnan(first)) first = time;
-            if (time > previous) spacing.push_back(time - previous);
+            const double gap = time - previous;
+            if (gap > 0 && std::isfinite(gap)) spacing.push_back(stored_gap<GapValue<Sample>>(gap));
             previous = time;
         }
         usual_spacing = median(spacing);
@@ -244,7 +268,7 @@ Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
 
     std::vector<Window> windows;
     std::vector<double> az_rms;
-    std::vector<double> gaps;
+    std::vector<GapValue<Sample>> gaps;
     gaps.reserve(WindowSize - 1);
     const std::size_t total = std::min(max_windows, (count - settled) / WindowSize);
     for (std::size_t index = 0; index < total; ++index) {
@@ -260,8 +284,12 @@ Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
                 !std::isfinite(sample.current())) valid = false;
             if (i) {
                 const double gap = time - samples[start + i - 1].time_us;
-                if (!(gap > 0 && gap <= 1.5 * usual_spacing)) valid = false;
-                gaps.push_back(gap);
+                // Check the actual gap before narrowing, so skipped samples still reject the window.
+                if (gap > 0 && gap <= 1.5 * usual_spacing) {
+                    gaps.push_back(stored_gap<GapValue<Sample>>(gap));
+                } else {
+                    valid = false;
+                }
             }
             az_mean += sample.az();
             adc_mean += sample.current();
@@ -287,13 +315,13 @@ Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
         az_rms.push_back(az_r);
     }
 
+    std::vector<GapValue<Sample>>().swap(gaps);
     if (windows.empty()) return result;
     const double usual_rms = median(az_rms);
-    std::vector<double> hann(WindowSize);
     double energy = 0;
     for (std::size_t i = 0; i < WindowSize; ++i) {
-        hann[i] = 0.5 - 0.5 * std::cos(2.0 * Pi * i / (WindowSize - 1));
-        energy += hann[i] * hann[i];
+        const double hann = hann_value(i);
+        energy += hann * hann;
     }
     std::vector<Candidate> candidates;
     std::vector<double> speeds;
@@ -303,7 +331,7 @@ Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
             continue;
         }
         Candidate candidate;
-        if (!extract(samples, window, hann.data(), 1.0 / (WindowSize * energy), candidate, service)) {
+        if (!extract(samples, window, 1.0 / (WindowSize * energy), candidate, service)) {
             ++result.unclear;
             continue;
         }
@@ -324,6 +352,12 @@ Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
             continue;
         }
         const auto value = distances(candidate);
+        const auto kept = result.windows.size();
+        if (kept_features && kept < feature_capacity) {
+            for (std::size_t i = 0; i < model::FeatureCount; ++i) {
+                kept_features[kept][i] = candidate.features[model::FeatureIndices[i]];
+            }
+        }
         result.windows.push_back(value);
         euclidean.push_back(value.euclidean);
         mahalanobis.push_back(value.mahalanobis);

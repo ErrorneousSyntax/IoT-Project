@@ -1,0 +1,7 @@
+{
+  "motors": {
+    "M02": {"baseline_rpm": 4593, "ground_truth": "unknown"},
+    "M03": {"baseline_rpm": 4625, "ground_truth": "unknown"},
+    "M04": {"baseline_rpm": 4600, "ground_truth": "unknown"}
+  }
+}

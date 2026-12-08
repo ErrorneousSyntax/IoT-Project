@@ -25,7 +25,7 @@ ORDER_GRID = np.linspace(0, 14, 701)
 METRICS = ("euclidean", "mahalanobis")
 SCORE_FEATURES = (
     *(f"az_log_energy_{order}X" for order in range(1, 7)),
-    "az_rms", "az_kurtosis", "current_log_energy_6X", "current_log_energy_12X",
+    "az_rms", "current_log_energy_6X", "current_log_energy_12X",
     "current_rms",
 )
 RESULT_COLUMNS = (
@@ -166,15 +166,13 @@ def window_features(window, signals, frequencies, power, f1):
     # Each column of signals is a centered time series. RMS measures overall
     # vibration level and current ripple amplitude, independently of order.
     az_rms, current_rms = np.sqrt(np.mean(signals**2, axis=0))
-    # Kurtosis is 3 for Gaussian noise and rises with spikes such as brush bounce.
-    kurtosis = np.mean((signals[:, 0] / az_rms)**4) if az_rms else 0.0
     # Vibration orders measure rotation-synchronous motion and its harmonics.
     az_bands = [log_order_energy(frequencies, power[:, 0], f1, k) for k in range(1, 7)]
     # The 6X ripple and its 12X harmonic track electrical commutation.
     current_bands = [log_order_energy(frequencies, power[:, 1], f1, k) for k in (6, 12)]
     # Report offset-sensitive mean ADC and temperature-sensitive speed outside the scores.
     current_mean = window[:, RAW_COLUMNS.index("adc_raw")].mean()
-    return [*az_bands, az_rms, kurtosis, *current_bands, current_rms, current_mean, 60 * f1]
+    return [*az_bands, az_rms, *current_bands, current_rms, current_mean, 60 * f1]
 
 
 def extract_recording(source, path, search_band):

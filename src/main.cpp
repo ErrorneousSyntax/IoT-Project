@@ -152,9 +152,7 @@ void mqttTask(void *) {
                     const bool sent = mqttClient.publish(
                         "modip/test", "hello from ESP32"
                     );
-                    Serial.println(sent
-                        ? "MQTT: test sent"
-                        : "MQTT: publish failed");
+                    if (!sent) Serial.println("MQTT: publish failed");
                 }
             }
         }

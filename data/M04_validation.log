@@ -1,0 +1,99 @@
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 2 UNHEALTHY | Euclidean 23.5746 / 4.4504 | Mahalanobis 23.7931 / 4.9159 | RPM 4189.75
+Windows: kept 2, gaps 0, knocks 0, unclear 0, off-speed 3
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 3 UNHEALTHY | Euclidean 4.8158 / 4.4504 | Mahalanobis 5.1406 / 4.9159 | RPM 4816.31
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 4 UNHEALTHY | Euclidean 4.7527 / 4.4504 | Mahalanobis 5.3382 / 4.9159 | RPM 4803.62
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 5 HEALTHY | Euclidean 4.2965 / 4.4504 | Mahalanobis 4.5792 / 4.9159 | RPM 4804.11
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 6 UNHEALTHY | Euclidean 21.6048 / 4.4504 | Mahalanobis 21.9279 / 4.9159 | RPM 4394.62
+Windows: kept 1, gaps 0, knocks 0, unclear 0, off-speed 4
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 7 UNHEALTHY | Euclidean 23.8793 / 4.4504 | Mahalanobis 24.3457 / 4.9159 | RPM 4119.48
+Windows: kept 2, gaps 0, knocks 0, unclear 0, off-speed 3
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 8 UNHEALTHY | Euclidean 24.2389 / 4.4504 | Mahalanobis 24.6624 / 4.9159 | RPM 4545.36
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health 9 UNHEALTHY | Euclidean 25.8889 / 4.4504 | Mahalanobis 26.6817 / 4.9159 | RPM 3784.06
+Windows: kept 1, gaps 0, knocks 0, unclear 0, off-speed 4
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 10 NO_DATA | Euclidean nan / 4.4504 | Mahalanobis nan / 4.9159 | RPM nan
+Windows: kept 0, gaps 0, knocks 1, unclear 0, off-speed 4
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 11 NO_DATA | Euclidean nan / 4.4504 | Mahalanobis nan / 4.9159 | RPM nan
+Windows: kept 0, gaps 0, knocks 1, unclear 0, off-speed 4
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 12 UNHEALTHY | Euclidean 22.4084 / 4.4504 | Mahalanobis 22.7902 / 4.9159 | RPM 4430.61
+Windows: kept 1, gaps 0, knocks 0, unclear 0, off-speed 4
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 13 UNHEALTHY | Euclidean 34.2847 / 4.4504 | Mahalanobis 35.0063 / 4.9159 | RPM 4799.43
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 14 HEALTHY | Euclidean 4.0499 / 4.4504 | Mahalanobis 4.0783 / 4.9159 | RPM 4768.14
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 15 HEALTHY | Euclidean 3.6574 / 4.4504 | Mahalanobis 3.7875 / 4.9159 | RPM 4771.41
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 16 HEALTHY | Euclidean 3.3292 / 4.4504 | Mahalanobis 3.3966 / 4.9159 | RPM 4791.58
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 17 HEALTHY | Euclidean 3.5187 / 4.4504 | Mahalanobis 3.6587 / 4.9159 | RPM 4800.57
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 18 HEALTHY | Euclidean 3.7137 / 4.4504 | Mahalanobis 3.6581 / 4.9159 | RPM 4774.16
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 19 UNHEALTHY | Euclidean 5.0746 / 4.4504 | Mahalanobis 5.4791 / 4.9159 | RPM 4767.84
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 20 UNHEALTHY | Euclidean 5.2164 / 4.4504 | Mahalanobis 6.0833 / 4.9159 | RPM 4755.99
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health 21 UNHEALTHY | Euclidean 5.2076 / 4.4504 | Mahalanobis 5.3068 / 4.9159 | RPM 4789.09
+Windows: kept 5, gaps 0, knocks 0, unclear 0, off-speed 0
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1
+Health: MQTT attempt failed, state=-1

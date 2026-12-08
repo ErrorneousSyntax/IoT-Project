@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def export(source, output):
     """Validate model dimensions and preserve double-precision coefficients."""
     model = json.loads(source.read_text())
-    if model["motor"] != "M02" or model["probe_v"] != 1.0:
+    if model["probe_v"] != 1.0:
         raise ValueError("expected the 1.0 V M02 baseline")
     names = model["feature_names"]
     size = len(names)
