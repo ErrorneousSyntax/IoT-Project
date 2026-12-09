@@ -18,7 +18,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from analysis import health_index as health
+from analysis.core import health_index as health
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +51,7 @@ class HealthMathTest(unittest.TestCase):
         cls.model = json.loads(cls.model_path.read_text())
         cls.generated = cls.work / "model.h"
         subprocess.run([
-            sys.executable, str(ROOT / "analysis/export_model.py"),
+            sys.executable, str(ROOT / "analysis/core/export_model.py"),
             "--model", str(cls.model_path), "--output", str(cls.generated),
         ], check=True)
         cls.host = cls.compile_host("current", ROOT / "include/health_math.h")

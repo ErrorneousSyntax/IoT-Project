@@ -1,3 +1,8 @@
+// Live firmware (env:health).
+// Pipeline: MPU6050 + current sensor -> [health.cpp] -> MQTT motors/M04/health -> server/
+// Every 60 s, or on an MQTT "check" command or serial 'c': record 12 s at 1 kHz, score it
+// with health_math.h, publish the result, then clear the samples.
+// Core 1 (loop) samples and scores. Core 0 (mqtt_task) handles all MQTT traffic.
 #include <Arduino.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
@@ -72,11 +77,13 @@ bool imu_ready;
 char boot_id[17];
 std::atomic<bool> ntp_synced{false};
 
+// Ask for a check. Ignored if one is already waiting or running.
 void request_check() {
     auto expected = CheckState::Idle;
     check_state.compare_exchange_strong(expected, CheckState::Requested);
 }
 
+// Ask for the automatic check once every CheckPeriodMs.
 void request_scheduled_check() {
     const uint32_t now = millis();
     const uint32_t elapsed = now - last_auto_check;
@@ -141,6 +148,7 @@ bool read_az(int16_t& az) {
 
 void service_system() { delay(1); }
 
+// Record up to 12 s of az and current, then score up to five 2 s windows.
 health::Result capture_and_score(FeatureReport& features, uint32_t& score_ms) {
     if (!samples) return {};
     if (!imu_ready) imu_ready = setup_imu();
@@ -174,6 +182,7 @@ health::Result capture_and_score(FeatureReport& features, uint32_t& score_ms) {
     }
 }
 
+// JSON has no NaN, so write missing numbers as null.
 void format_json_number(char (&buffer)[32], double value) {
     if (std::isfinite(value)) {
         snprintf(buffer, sizeof(buffer), "%.17g", value);
@@ -202,6 +211,7 @@ bool append_feature_value(char* message, std::size_t capacity, std::size_t& used
         : append_json(message, capacity, used, "%snull", separator);
 }
 
+// Add "windows" (one feature row per window) and "features" (their medians).
 bool append_features(char* message, std::size_t capacity, std::size_t& used,
                      const HealthReport& report) {
     if (!append_json(message, capacity, used, ",\"windows\":[")) return false;
@@ -232,6 +242,7 @@ bool append_features(char* message, std::size_t capacity, std::size_t& used,
     return append_json(message, capacity, used, "]");
 }
 
+// Build the JSON report and publish it. Features are left out if they do not fit.
 bool publish_health(PubSubClient& mqtt, const HealthReport& report) {
     char distance[32], threshold[32], rpm[32];
     format_json_number(distance, report.mahalanobis);
@@ -275,6 +286,7 @@ void mqtt_task(void*) {
     PubSubClient mqtt(transport);
     if (!mqtt.setBufferSize(MessageCapacity)) mqtt.setBufferSize(512);
     mqtt.setSocketTimeout(2);
+    mqtt.setKeepAlive(60);  // ping every 60 s instead of the 15 s default: 75% less keepalive traffic
     mqtt.setServer(MqttHost, MqttPort);
     mqtt.setCallback([&transport](char* topic, uint8_t* payload, unsigned length) {
         if (transport.is_live_publish() && std::strcmp(topic, CommandTopic) == 0 &&

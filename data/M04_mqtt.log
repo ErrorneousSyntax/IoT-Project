@@ -998,3 +998,5 @@
 1796737668.807814000 motors/M04/health {"boot":"6cdd2a55be29bf55","seq":951,"sent_ms":1796737668698,"verdict":"UNHEALTHY","distance":18.85802146788879,"threshold":4.3753779494901854,"rpm":3854.1621643285421,"valid_windows":1}
 1796737728.880961000 motors/M04/health {"boot":"6cdd2a55be29bf55","seq":952,"sent_ms":1796737728786,"verdict":"UNHEALTHY","distance":23.859666943160668,"threshold":4.3753779494901854,"rpm":4018.9591620490155,"valid_windows":1}
 1796737789.069063000 motors/M04/health {"boot":"6cdd2a55be29bf55","seq":953,"sent_ms":1796737788972,"verdict":"UNHEALTHY","distance":18.935196190896793,"threshold":4.3753779494901854,"rpm":4489.3190141347723,"valid_windows":3}
+1796737848.862234000 motors/M04/health {"boot":"6cdd2a55be29bf55","seq":954,"sent_ms":1796737848759,"verdict":"UNHEALTHY","distance":23.36953181428445,"threshold":4.3753779494901854,"rpm":3910.3658725947253,"valid_windows":4}
+1796737908.894131000 motors/M04/health {"boot":"6cdd2a55be29bf55","seq":955,"sent_ms":1796737908795,"verdict":"UNHEALTHY","distance":22.114207342146244,"threshold":4.3753779494901854,"rpm":4051.5779184430362,"valid_windows":1}

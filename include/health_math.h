@@ -1,3 +1,6 @@
+// Health scoring on the ESP32: raw samples in, verdict out.
+// Pipeline: health.cpp samples + model.h baseline -> [health_math.h] -> verdict
+// Same maths as analysis/core/health_index.py. tests/test_health_math.py compares the two.
 #pragma once
 
 #include <algorithm>
@@ -143,6 +146,7 @@ private:
     double cache_[NyquistBin + 1];
 };
 
+// Motor speed in turns per second, from the 6X current ripple peak.
 inline double estimate_f1(Spectrum& current) {
     std::vector<double> band_power;
     band_power.reserve(static_cast<std::size_t>(
@@ -171,6 +175,8 @@ inline double estimate_f1(Spectrum& current) {
     return (current.frequency(peak) + offset * current.frequency(1)) / 6.0;
 }
 
+// log10 of the power within 0.1 orders of one multiple of motor speed.
+// Missing above 480 Hz, which for 6X means above 4800 rpm.
 inline double order_energy(Spectrum& spectrum, double f1, unsigned order) {
     const double limit = std::min(480.0, spectrum.frequency(NyquistBin));
     if (order * f1 > limit) return Missing;
@@ -217,6 +223,7 @@ bool extract(const Sample* samples, const Window& window, double normalizer,
     return true;
 }
 
+// Distance of one window from the healthy baseline. Missing features count as normal.
 inline WindowScore distances(const Candidate& candidate) {
     double z[model::FeatureCount];
     double euclidean = 0;
@@ -235,6 +242,7 @@ inline WindowScore distances(const Candidate& candidate) {
             std::sqrt(std::max(0.0, mahalanobis)), 60.0 * candidate.f1};
 }
 
+// Score a whole capture: split into windows, reject bad ones, then decide the verdict.
 template <typename Sample>
 Result score(const Sample* samples, std::size_t count, std::size_t max_windows,
              void (*service)() = nullptr, ModelFeatures* kept_features = nullptr,

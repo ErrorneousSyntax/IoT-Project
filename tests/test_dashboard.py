@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
 
-spec = importlib.util.spec_from_file_location('dashboard', Path(__file__).parents[1] / 'analysis/dashboard.py')
+spec = importlib.util.spec_from_file_location('dashboard', Path(__file__).parents[1] / 'analysis/experiments/dashboard.py')
 dashboard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(dashboard)
 

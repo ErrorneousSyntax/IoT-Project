@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MODIP IoT Section Plan</title>
+<meta name="claude:search" content="A writing plan for the Internet of Things section of a coursework report on an ESP32 motor health monitor. Seven numbered subsections, each with the points to make, the evidence and figures to cite, and the trade-offs and limitations to discuss, plus a list of corrections. Datasheet-style study page with a page budget bar.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a writing plan, calm and scannable
+   IDEA the same engineering datasheet as the networking guide: numbered sections, each a panel of what to say, evidence, trade-offs
+   PICTURE a page-budget bar showing how the ~2.5 pages split across the subsections
+   COLOUR white ground, black ink, cobalt for structure, orange for corrections and limitations, pale blue zones
+   TYPE Space Grotesk 600 headings + Inter text, JetBrains Mono for code
+   LAYOUT cobalt title strip with the budget bar; corrections; then one band per subsection with three columns: say / evidence / trade-offs */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--soft:light-dark(#4a5163,#a3abc2);--zone:light-dark(#eef2ff,#131a33);--zone2:light-dark(#f6f8ff,#0f1428);--line:light-dark(#cdd5ee,#2a3352);--cobalt:light-dark(#1240e0,#7d9bff);--strip:light-dark(#1240e0,#13246e);--orange:light-dark(#c4500f,#ff9a5c);--code:light-dark(#f3f5fb,#121729);--card:light-dark(#ffffff,#0e1222)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1}
+h1{font-size:clamp(32px,4.6vw,46px);margin:0 0 10px;font-weight:700}
+h2{font-size:clamp(22px,2.6vw,28px);margin:0 0 6px;font-weight:600}
+h3{font-size:13px;margin:0 0 8px;font-weight:600;color:var(--soft);font-family:Inter,sans-serif;letter-spacing:0}
+p{margin:0 0 12px}
+code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:13px;background:var(--code);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.top{background:var(--strip);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(28px,4vw,44px))}
+.top p{color:#dfe6ff;max-width:46em;font-size:17px}
+.budget{display:flex;height:44px;margin-top:20px;border:1px solid rgba(255,255,255,.4)}
+.budget div{display:flex;align-items:center;justify-content:center;font-size:12.5px;white-space:nowrap;overflow:hidden;border-right:1px solid rgba(255,255,255,.35);padding:0 4px}
+.budget div:last-child{border-right:0}
+.budget .b{background:rgba(255,255,255,.14)}
+.budget .e{background:rgba(255,255,255,.3);font-weight:600}
+.cap{font-size:13px;color:#dfe6ff;margin-top:8px}
+.fix{background:var(--zone)}
+.fix ol{margin:0;padding-left:22px;columns:2 26em;column-gap:44px}
+.fix li{margin-bottom:8px;break-inside:avoid}
+.fix b{color:var(--orange)}
+section.sec{border-top:1px solid var(--line)}
+section.sec:nth-of-type(odd){background:var(--zone2)}
+.head{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:14px;align-items:center;margin-bottom:16px}
+.num{width:40px;height:40px;border-radius:50%;background:var(--cobalt);color:#fff;display:grid;place-items:center;font-size:18px;font-weight:600}
+:root[data-theme=dark] .num{color:#0a0d18}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .num{color:#0a0d18}}
+.len{font-size:13px;color:var(--soft);white-space:nowrap}
+.goal{color:var(--soft);margin:2px 0 0;font-size:15px}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr);gap:28px}
+.grid>div{border-top:2px solid var(--cobalt);padding-top:10px}
+.grid>div.tr{border-top-color:var(--orange)}
+ul{margin:0;padding-left:18px}
+li{margin-bottom:7px}
+.ev li{font-variant-numeric:tabular-nums}
+.fig{display:inline-block;font-size:12.5px;border:1px solid var(--line);background:var(--card);padding:1px 7px;margin:2px 4px 0 0}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){.head{grid-template-columns:34px minmax(0,1fr)}.len{grid-column:2}.num{width:30px;height:30px;font-size:15px}.budget div{font-size:10.5px}}
+</style>
+
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Components and Internet of Things: what to write</h1>
+    <p>Seven subsections, each with the points to make, the evidence to cite and the trade-offs to discuss. Write the prose in your own words; draft one subsection at a time and check it here before moving on.</p>
+    <div class="budget" aria-label="Page budget of about 2.5 pages across the subsections">
+      <div class="b" style="width:14%">1 Architecture</div><div class="b" style="width:10%">2 Layers</div><div class="b" style="width:12%">3 Messaging</div><div class="b" style="width:11%">4 Edge + message</div><div class="b" style="width:13%">5 Server</div><div class="b" style="width:10%">6 API + UI</div><div class="e" style="width:22%">7 Evaluation</div><div class="b" style="width:8%">Use</div>
+    </div>
+    <p class="cap">About 2.5 of your 6 pages, including the architecture diagram, two figures and one dashboard screenshot. Evaluation gets the most room because the brief asks for it by name.</p>
+  </div>
+</header>
+
+<section class="band fix" id="fixes">
+  <div class="wrap">
+    <h2 style="margin-bottom:14px">Corrections to carry into the draft</h2>
+    <ol>
+      <li><b>Keepalive:</b> the ESP32 used PubSubClient's 15 s default. After the evaluation flagged it, the firmware now sets 60 s (one line, <code>mqtt.setKeepAlive(60)</code>). Confirm reports still arrive after uploading.</li>
+      <li><b>Dashboard:</b> <code>server.py</code> listens on 127.0.0.1, so only the Mac can open it. It is not open to the Wi-Fi.</li>
+      <li><b>Bad messages:</b> stored and marked as errors, not rejected, so nothing that arrives is lost.</li>
+      <li><b>Logins:</b> one broker account for the ESP32, one for the server.</li>
+      <li><b>Hard-coded:</b> the Mac's IP address (192.168.1.230) is in the firmware. DHCP is how the router hands addresses out.</li>
+      <li><b>Export:</b> the spreadsheet download is the <code>/export.csv</code> route, not a FastAPI feature.</li>
+      <li><b>Alert time:</b> 138–198 s after a fault, not "about three minutes".</li>
+      <li><b>Mac vs MAC:</b> write "the Mac's IP address". A MAC address is the network card's hardware ID.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band sec" id="s1"><div class="wrap">
+  <div class="head"><div class="num">1</div><div><h2>Architecture and use</h2><p class="goal">The reader should finish knowing every box, every arrow, and who uses the result.</p></div><span class="len">≈ ⅓ page + diagram</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li>Flow: ESP32 → Wi-Fi → Mosquitto broker on the Mac → <code>server.py</code> → SQLite → REST API → dashboard.</li>
+      <li>One or two sentences on use: a maintenance technician watches a fleet of motors and inspects the one the dashboard flags.</li>
+      <li>Why a broker: the ESP32 and server never talk directly, so either can restart, and new subscribers (a logger, another fleet operator) need no firmware change.</li>
+      <li>Topic <code>motors/M04/health</code>; the server subscribes to <code>motors/+/health</code>, so new motors appear automatically.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li><span class="fig">Fig: architecture diagram</span> from the guide, redrawn or screenshotted</li>
+      <li>Two data paths: MQTT in (device), HTTP out (browser)</li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>Everything runs on one Mac: a single point of failure.</li>
+      <li>Broker adds one hop, but it is on the same machine as the server, so the cost is negligible.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="s2"><div class="wrap">
+  <div class="head"><div class="num">2</div><div><h2>Addressing and layers</h2><p class="goal">Show you know how a report physically gets from the ESP32 to the right program.</p></div><span class="len">≈ ¼ page</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li>IP address picks the machine (the Mac, 192.168.1.230); port picks the program (Mosquitto, 1883, the standard MQTT port).</li>
+      <li>Layers: JSON (content) → MQTT (publish on a topic) → TCP (reliable stream to port 1883) → IP (routing) → Wi-Fi (radio link).</li>
+      <li>TCP resends lost packets, so small losses never reach MQTT.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li>Firmware setting <code>MqttHost</code> = 192.168.1.230:1883</li>
+      <li>Optional small layer diagram (one column wide)</li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>Hard-coded IP: if DHCP gives the Mac a new address, the ESP32 cannot reach Mosquitto and no reports arrive. Fix: DHCP reservation, or mDNS name lookup.</li>
+      <li>TCP over UDP: costs setup, acknowledgements and some delay, but for health reports late beats lost.</li>
+      <li>TCP survives small losses, not outages.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="s3"><div class="wrap">
+  <div class="head"><div class="num">3</div><div><h2>Messaging: MQTT, QoS and keepalive</h2><p class="goal">Justify the protocol choice and be honest about delivery guarantees.</p></div><span class="len">≈ ⅓ page</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li>MQTT over HTTP: one connection held open, a few bytes of header per message; suits a small device sending small regular readings.</li>
+      <li>QoS = how much delivery guarantee you pay for. The ESP32 publishes at QoS 0 (send once, no receipt) because PubSubClient only supports QoS 0.</li>
+      <li>QoS is set per leg; the risky leg is ESP32 → broker. The server's QoS 1 subscription cannot raise it.</li>
+      <li>Losses are measured instead: sequence number + boot ID reveal gaps.</li>
+      <li>Keepalive: a tiny ping so a dead connection is noticed and dropped. Was 15 s (library default), now 60 s; the broker drops the ESP32 after 90 s of silence.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li>Delivery 99.8 % (2 missing of 1,136)</li>
+      <li>Reports every 60.00 s (median)</li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>QoS 0: a report sent just as the connection dies is lost silently (then counted).</li>
+      <li>Future: QoS 1 via esp-mqtt; the server's duplicate check already handles repeats.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="s4"><div class="wrap">
+  <div class="head"><div class="num">4</div><div><h2>Edge processing and the message</h2><p class="goal">The strongest efficiency and privacy argument in the system.</p></div><span class="len">≈ ¼ page</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li>The ESP32 scores each check itself, so it sends a verdict, not the signal.</li>
+      <li>12,000 samples × 8 bytes = 96 kB per check, against a 720-byte JSON report: 133× less.</li>
+      <li>Privacy: raw signals never leave the device.</li>
+      <li>Report fields: <code>boot</code>, <code>seq</code>, <code>sent_ms</code>, <code>verdict</code>, <code>distance</code>, <code>threshold</code>, <code>rpm</code>, <code>valid_windows</code>, plus the features.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li><span class="fig">fig4_bytes_per_check</span></li>
+      <li>One real M04 report as an example</li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>Cannot re-analyse an odd result or retrain on field data. Future: upload the raw window only when a report is flagged.</li>
+      <li>JSON is about 2.9× a binary encoding: readable and easy to debug, but bigger.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="s5"><div class="wrap">
+  <div class="head"><div class="num">5</div><div><h2>Server and storage</h2><p class="goal">Show the server is trustworthy: nothing lost, nothing double-counted, alerts with a reason.</p></div><span class="len">≈ ⅓ page</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li>For each message: validate → classify (duplicate, out of order, restart) → store in SQLite → update the motor's state.</li>
+      <li>Every arrival is stored, bad ones marked as errors.</li>
+      <li>Duplicate check needed even at QoS 0, because a retry after reconnecting can resend a report that already arrived.</li>
+      <li>Alerts: three UNHEALTHY in a row; NO_SPEED; SILENT after 3 minutes.</li>
+      <li>SQLite: one file, no database server.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li>Sequence numbers prove a loss exactly; timestamps cannot</li>
+      <li>Simplified server checked identical to the original on all 1,134 M04 messages</li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>Three-in-a-row costs about two minutes but filters one-off noisy readings.</li>
+      <li>SQLite suits one Mac, not many machines writing at once.</li>
+      <li>Statistics are recomputed from every stored row on each request.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="s6"><div class="wrap">
+  <div class="head"><div class="num">6</div><div><h2>API and dashboard</h2><p class="goal">Cover "data publishing via APIs" and the GUI the integration criterion mentions.</p></div><span class="len">≈ ¼ page + screenshot</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li>REST: data organised as resources, each with its own address (e.g. the reports for M04), read with HTTP GET.</li>
+      <li>FastAPI: a Python library that listens for HTTP requests, calls the matching Python function and returns its result as JSON.</li>
+      <li><code>/export.csv</code> publishes every stored report as a spreadsheet.</li>
+      <li>Dashboard: five pages (Overview, Diagnostics, Speed, History, Network), refreshed every 5 s.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li><span class="fig">Dashboard screenshot</span> (restart the server on the M04 data)</li>
+      <li>Extra viewers never reach the ESP32</li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>Polling vs WebSocket: polling is simple and robust but up to 5 s late.</li>
+      <li>Listens on 127.0.0.1: private, but cannot be opened from a phone without adding a login.</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="s7"><div class="wrap">
+  <div class="head"><div class="num">7</div><div><h2>Evaluation</h2><p class="goal">The brief's list: performance, scalability, complexity, efficiency, security and privacy.</p></div><span class="len">≈ ½ page + 2 figures</span></div>
+  <div class="grid">
+    <div><h3>Say</h3><ul>
+      <li><b>Performance:</b> network delay is ~1 % of the 17.6 s from capture to server; capture and scoring dominate.</li>
+      <li><b>Efficiency:</b> 133× less data; headers ~14 %; keepalive pings ≈ 1.1 MB/day at 15 s, ≈ 0.27 MB/day after the change to 60 s (estimates).</li>
+      <li><b>Scalability:</b> inbound (devices) and outbound (viewers) are decoupled; viewers only add database reads.</li>
+      <li><b>Complexity:</b> server is one file in three parts; no external dashboard libraries.</li>
+      <li><b>Security:</b> logins, passwords out of the code, dashboard local-only, raw data on device.</li>
+    </ul></div>
+    <div class="ev"><h3>Evidence</h3><ul>
+      <li>Delay median 192 ms, 95th pct 368 ms (1,113 reports)</li>
+      <li>Scoring 5.44 s (5.33–5.53)</li>
+      <li>Alert 138–198 s after a fault</li>
+      <li><span class="fig">fig1_delay_cdf</span><span class="fig">fig3_fault_to_alert</span></li>
+    </ul></div>
+    <div class="tr"><h3>Trade-offs and limits</h3><ul>
+      <li>Delay includes the NTP clock offset (negative values down to −27 ms).</li>
+      <li>Unencrypted: reports and password readable on the Wi-Fi; anyone could publish fake reports. Future: TLS on 8883, a login or certificate per device, topic rules.</li>
+      <li>Energy per report not measured.</li>
+      <li>Found and fixed: the 15 s keepalive cost an estimated 1.1 MB/day of pings; setting 60 s cuts this to about 0.27 MB/day (estimate from the protocol rules, not measured).</li>
+    </ul></div>
+  </div>
+</div></section>
+
+<section class="band sec" id="use"><div class="wrap">
+  <div class="head"><div class="num">↺</div><div><h2>End-to-end walkthrough (closing paragraph)</h2><p class="goal">Ties sensing and IoT together; the video shows it live.</p></div><span class="len">≈ 1 paragraph</span></div>
+  <p style="max-width:60em">A motor runs; every 60 s the ESP32 captures 12 s, scores it in 5.4 s and publishes a 720-byte report in about 0.2 s; the server stores it; after the third UNHEALTHY in a row (about 2.3 minutes) the dashboard shows the alert; the technician opens Diagnostics, sees which harmonics moved, and inspects the motor. Use one real M04 report and the screenshot.</p>
+  <footer>All figures and numbers: <code>server_simple/evaluation/</code> (results.md and fig1–fig4). Declare AI use in the submission, as the brief requires.</footer>
+</div></section>
+
+</body>
+</html>

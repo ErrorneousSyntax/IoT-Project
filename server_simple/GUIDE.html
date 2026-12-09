@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MODIP Networking Guide</title>
+<meta name="claude:search" content="A beginner's guide to the networking side of an ESP32 motor monitoring project: IP addresses, ports, TCP, Wi-Fi, MQTT publish/subscribe, HTTP, JSON and SQLite, explained from zero, followed by a walk through a one-file Python server and a checklist for writing the coursework report. Datasheet-style page with diagrams of network layers, a report's journey and a timeline.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a beginner's study guide, calm and exact
+   IDEA an engineering datasheet that starts from first principles: one journey diagram everything refers back to
+   PICTURE one report travelling ESP32 -> router -> broker -> server -> database -> browser, with the protocol "envelopes" it travels in
+   COLOUR white ground, black ink, cobalt for the data path, orange for warnings and what to write in the report, pale blue zones
+   TYPE Space Grotesk 600 headings + Inter text, JetBrains Mono for code
+   LAYOUT cobalt title strip with key numbers; journey diagram full width; numbered lessons with two-column prose; report checklist at the end */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--soft:light-dark(#4a5163,#a3abc2);--zone:light-dark(#eef2ff,#131a33);--zone2:light-dark(#f6f8ff,#0f1428);--line:light-dark(#cdd5ee,#2a3352);--cobalt:light-dark(#1240e0,#7d9bff);--strip:light-dark(#1240e0,#13246e);--orange:light-dark(#c4500f,#ff9a5c);--code:light-dark(#f3f5fb,#121729);--card:light-dark(#ffffff,#0e1222)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3,.num{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1}
+h1{font-size:clamp(34px,5vw,50px);margin:0 0 12px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);margin:0 0 18px;font-weight:600}
+h3{font-size:19px;margin:24px 0 8px;font-weight:600}
+p{margin:0 0 14px}
+a{color:var(--cobalt)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:13.5px}
+p code,li code,td code{background:var(--code);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--code);border-left:3px solid var(--cobalt);padding:14px 16px;margin:6px 0 18px;line-height:1.5;overflow-x:auto}
+.top{background:var(--strip);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(28px,4vw,48px))}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:40px;align-items:end}
+.top p{font-size:18px;max-width:40em;color:#dfe6ff;margin:0}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+.figs div{border-top:1px solid rgba(255,255,255,.35);padding-top:8px}
+.figs b{display:block;font:600 clamp(24px,3vw,32px)/1.1 "Space Grotesk",sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.figs span{font-size:13.5px;color:#dfe6ff}
+.zone{background:var(--zone)}
+.alt{background:var(--zone2)}
+section.lesson{border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+svg text{font-family:Inter,sans-serif;font-size:14px;fill:var(--ink)}
+svg .t{font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:16px}
+svg .s{fill:var(--soft);font-size:13px}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+svg .flow{stroke:var(--cobalt);stroke-width:2.5;fill:none;marker-end:url(#ah)}
+svg .lbl{font-size:12.5px;fill:var(--cobalt)}
+.journey{display:block;width:100%;min-width:920px;height:auto}
+.head{display:grid;grid-template-columns:48px minmax(0,1fr);gap:16px;align-items:start}
+.num{width:40px;height:40px;border-radius:50%;background:var(--cobalt);color:#fff;display:grid;place-items:center;font-size:18px;font-weight:600}
+:root[data-theme=dark] .num{color:#0a0d18}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .num{color:#0a0d18}}
+.cols{columns:2 24em;column-gap:48px}
+.cols p,.cols li{break-inside:avoid-column}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;align-items:start}
+.tbl{overflow-x:auto;margin:6px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:14.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:13px;background:var(--zone)}
+.layers{display:grid;gap:6px}
+.layers div{border:1px solid var(--line);background:var(--card);padding:10px 14px;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px}
+.layers b{font-family:"Space Grotesk",sans-serif}
+.layers div:nth-child(1){margin:0 0 0 0;border-left:4px solid var(--cobalt)}
+.layers div:nth-child(2){margin-left:14px;border-left:4px solid color-mix(in srgb,var(--cobalt) 75%,var(--bg))}
+.layers div:nth-child(3){margin-left:28px;border-left:4px solid color-mix(in srgb,var(--cobalt) 55%,var(--bg))}
+.layers div:nth-child(4){margin-left:42px;border-left:4px solid color-mix(in srgb,var(--cobalt) 35%,var(--bg))}
+.layers div:nth-child(5){margin-left:56px;border-left:4px solid color-mix(in srgb,var(--cobalt) 20%,var(--bg))}
+.timeline{display:flex;height:46px;border:1px solid var(--line);margin:10px 0 6px}
+.timeline div{display:flex;align-items:center;justify-content:center;font-size:12.5px;white-space:nowrap;overflow:hidden;padding:0 4px}
+.c1{background:var(--cobalt);color:#fff}.c2{background:color-mix(in srgb,var(--cobalt) 50%,var(--bg))}.c3{background:var(--orange);color:#fff}.c4{background:var(--zone)}
+.say{border-left:3px solid var(--orange);padding:6px 0 6px 14px;margin:10px 0 18px}
+.say b{color:var(--orange)}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:600}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:860px){.top .wrap,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 5px}.head{grid-template-columns:34px minmax(0,1fr);gap:10px}.num{width:30px;height:30px;font-size:15px}.layers div{grid-template-columns:minmax(0,1fr);gap:2px}.layers div:nth-child(n){margin-left:0}}
+</style>
+
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>The networking side of MODIP, from zero</h1>
+      <p>Every minute the ESP32 sends one small text message saying how the motor is. This guide follows that message from the motor to your screen, explains each piece of networking it passes through, and then shows what to write about it in your report.</p>
+    </div>
+    <div class="figs">
+      <div><b>~720 bytes</b><span>one health report</span></div>
+      <div><b>~0.1–0.2 s</b><span>ESP32 to Mac (median, your logs)</span></div>
+      <div><b>99.8 %</b><span>reports delivered (985 of 987)</span></div>
+      <div><b>1 file</b><span>server_simple/server.py, ~400 lines</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band zone" id="journey">
+  <div class="wrap">
+    <h2>The journey of one report</h2>
+    <p style="max-width:52em">Two different conversations happen. The ESP32 talks to the broker using <b>MQTT</b>. Your browser talks to the server using <b>HTTP</b>. The server sits in the middle, listening to one and answering the other.</p>
+    <div class="scroll">
+    <svg class="journey" viewBox="0 0 1260 330" role="img" aria-label="ESP32 sends over Wi-Fi to the router, then to the Mosquitto broker on the Mac. server.py receives it, saves it in SQLite, and the browser asks server.py for it over HTTP every 5 seconds.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--cobalt)"/></marker></defs>
+      <rect x="560" y="20" width="690" height="290" rx="6" fill="var(--zone2)" stroke="var(--line)" stroke-dasharray="4 4"/>
+      <text class="t" x="578" y="46" style="fill:var(--cobalt)">Your Mac</text>
+      <rect class="box" x="10" y="110" width="170" height="96" rx="4"/><text class="t" x="24" y="140">ESP32</text><text x="24" y="164">measures, decides</text><text class="s" x="24" y="186">MQTT publisher</text>
+      <rect class="box" x="300" y="110" width="160" height="96" rx="4"/><text class="t" x="314" y="140">Wi-Fi router</text><text x="314" y="164">forwards packets</text><text class="s" x="314" y="186">192.168.1.1 (typical)</text>
+      <rect class="box" x="580" y="110" width="170" height="96" rx="4"/><text class="t" x="594" y="140">Mosquitto</text><text x="594" y="164">MQTT broker</text><text class="s" x="594" y="186">port 1883</text>
+      <rect class="box" x="840" y="110" width="170" height="96" rx="4"/><text class="t" x="854" y="140">server.py</text><text x="854" y="164">MQTT subscriber</text><text class="s" x="854" y="186">+ web server, port 8000</text>
+      <rect class="box" x="1070" y="60" width="160" height="80" rx="4"/><text class="t" x="1084" y="90">SQLite file</text><text class="s" x="1084" y="114">messages.sqlite3</text>
+      <rect class="box" x="1070" y="200" width="160" height="80" rx="4"/><text class="t" x="1084" y="230">Browser</text><text class="s" x="1084" y="254">dashboard</text>
+      <path class="flow" d="M180 158H298"/><text class="lbl" x="196" y="148">Wi-Fi radio</text>
+      <path class="flow" d="M460 158H578"/><text class="lbl" x="472" y="148">to 192.168.1.230</text>
+      <path class="flow" d="M750 158H838"/><text class="lbl" x="756" y="148">MQTT</text>
+      <path class="flow" d="M1010 140L1068 108"/><text class="lbl" x="1000" y="100">save (SQL)</text>
+      <path class="flow" d="M1068 236L1012 186" style="marker-end:url(#ah)"/><text class="lbl" x="1058" y="290" text-anchor="end">asks every 5 s (HTTP)</text>
+      <text class="s" x="10" y="250">Topic: motors/M04/health</text>
+      <text class="s" x="10" y="272">Payload: JSON text, ~720 bytes</text>
+      <text class="s" x="300" y="250">The router only sees addresses;</text>
+      <text class="s" x="300" y="272">it never reads the message</text>
+    </svg>
+    </div>
+  </div>
+</section>
+
+<section class="band lesson" id="l1"><div class="wrap">
+  <div class="head"><div class="num">1</div><div>
+  <h2>Addresses and ports: where a message goes</h2>
+  <div class="cols">
+    <p><b>IP address = which machine.</b> Every device on your home network gets a number like <code>192.168.1.230</code> from the router. That one is your Mac; it is written into the firmware (<code>MqttHost</code>), so the ESP32 knows where to send. <code>127.0.0.1</code> is special: it always means "this same machine".</p>
+    <p><b>Port = which program on that machine.</b> One Mac runs many networked programs, so each listens on a numbered "door". Mosquitto listens on <b>1883</b>, the standard MQTT port. <code>server.py</code> serves the dashboard on <b>8000</b>. Address plus port, e.g. <code>192.168.1.230:1883</code>, names exactly one program.</p>
+    <p><b>Analogy.</b> The IP address is the building, the port is the flat number. The router is the postman for the building block: it reads the address on the envelope, never the letter.</p>
+    <p><b>Why this matters for you.</b> If your Mac's address changes (a new Wi-Fi network, the router reassigning it), the ESP32 can no longer find the broker. That is a real limitation worth one sentence in the report, with the fix: a fixed (reserved) address on the router, or looking the broker up by name.</p>
+  </div>
+  </div></div>
+</div></section>
+
+<section class="band lesson alt" id="l2"><div class="wrap">
+  <div class="head"><div class="num">2</div><div>
+  <h2>Layers: a message travels inside envelopes</h2>
+  <div class="two">
+    <div>
+      <p>Networking is split into layers, each solving one problem and ignoring the rest. Your JSON report is wrapped in an MQTT envelope, which goes inside a TCP envelope, inside an IP envelope, carried by Wi-Fi radio. Each layer is unwrapped on arrival in reverse order.</p>
+      <p><b>Wi-Fi</b> only moves bits by radio between the ESP32 and the router. <b>IP</b> gets a packet to the right machine. <b>TCP</b> turns separate packets into a reliable, in-order stream: it numbers every packet, the receiver acknowledges them, and anything lost is resent. A TCP connection is opened once and kept open, like a phone call rather than separate letters. <b>MQTT</b> and <b>HTTP</b> give the bytes meaning: "publish this on that topic", or "give me this page".</p>
+      <p>So MQTT does not have to worry about lost packets, because TCP underneath already does.</p>
+    </div>
+    <div class="layers" aria-label="Layers from inside to outside">
+      <div><b>JSON</b><span>The content: <code>{"seq":36,"verdict":"UNHEALTHY",...}</code></span></div>
+      <div><b>MQTT</b><span>"Publish this on topic motors/M04/health"</span></div>
+      <div><b>TCP</b><span>Reliable stream to port 1883; numbered, acknowledged, resent if lost</span></div>
+      <div><b>IP</b><span>From the ESP32's address to 192.168.1.230</span></div>
+      <div><b>Wi-Fi</b><span>Radio link, ESP32 ↔ router, 2.4 GHz</span></div>
+    </div>
+  </div>
+  </div></div>
+</div></section>
+
+<section class="band lesson" id="l3"><div class="wrap">
+  <div class="head"><div class="num">3</div><div>
+  <h2>MQTT: publish and subscribe through a broker</h2>
+  <div class="cols">
+    <p><b>The idea.</b> Instead of the ESP32 sending straight to your server, both connect to a middleman, the <b>broker</b> (Mosquitto). The ESP32 <b>publishes</b> a message under a <b>topic</b>, a name like a folder path: <code>motors/M04/health</code>. Anything that has <b>subscribed</b> to that topic gets a copy. The publisher does not know or care who is listening.</p>
+    <p><b>Why use a broker?</b> Either side can restart without the other noticing. A second listener (say, a phone app) can be added without touching the firmware. Ten motors just publish to ten topics. The server subscribes to <code>motors/+/health</code>, where <code>+</code> matches any one word, so a new motor M05 would be picked up automatically.</p>
+    <p><b>Why MQTT and not HTTP for the ESP32?</b> MQTT keeps one connection open and adds only a few bytes per message, so it suits small devices sending small, regular readings. It also works the other way: the server could publish a command back on another topic without the ESP32 running a web server.</p>
+    <p><b>Quality of service (QoS).</b> QoS 0 means "send once, no receipt". QoS 1 means "send until acknowledged, possibly twice". Your ESP32 publishes at QoS 0. That is fine on a home network because TCP already resends lost packets; a report is only lost if the whole connection drops at that moment. The server <em>measures</em> losses instead, using sequence numbers (lesson 5).</p>
+    <p><b>Logins.</b> The broker only accepts known usernames and passwords: one account for the ESP32, user <code>server</code> for the Python server. Passwords are not stored in the code: the firmware reads them from <code>secrets.h</code>, which is never committed to git, and the server reads <code>MQTT_SERVER_PASS</code> from the terminal.</p>
+    <p><b>Keepalive.</b> If nothing is sent for a while, each side sends a tiny PING so the broker knows the connection is still alive, and can drop it if it is not. The server asks for 60 s.</p>
+  </div>
+  </div></div>
+</div></section>
+
+<section class="band lesson alt" id="l4"><div class="wrap">
+  <div class="head"><div class="num">4</div><div>
+  <h2>The message itself: JSON</h2>
+  <div class="cols">
+    <p><b>JSON</b> is plain text that any language can read: names in quotes, then values. Your report has eight required fields. Text is less compact than raw binary numbers, but you can read it by eye in a log, and Python turns it into a dictionary with one line: <code>json.loads(payload)</code>.</p>
+    <p><b>Why so small?</b> The ESP32 does the analysis itself (edge computing), so it sends a verdict, not the raw signal. One check records 12,000 samples of 8 bytes, which is 96,000 bytes. The report is about 720 bytes, roughly <b>130 times less</b>. That is a strong efficiency point for the report, alongside the privacy benefit: raw data never leaves the device.</p>
+  </div>
+  <div class="tbl"><table>
+    <tr><th>Field</th><th>Example</th><th>Meaning</th></tr>
+    <tr><td><code>boot</code></td><td>"e96ab09d193ae30f"</td><td>Random ID chosen each time the ESP32 powers on</td></tr>
+    <tr><td><code>seq</code></td><td>36</td><td>Counts reports since that power-on: 1, 2, 3 …</td></tr>
+    <tr><td><code>sent_ms</code></td><td>1796819589901</td><td>When it was sent, in milliseconds since 1970 (clock set from the internet by NTP)</td></tr>
+    <tr><td><code>verdict</code></td><td>"UNHEALTHY"</td><td>The ESP32's decision: HEALTHY, UNHEALTHY, NO_SPEED or NO_DATA</td></tr>
+    <tr><td><code>distance</code>, <code>threshold</code></td><td>9.19, 4.43</td><td>Anomaly score and the limit it is compared with</td></tr>
+    <tr><td><code>rpm</code>, <code>valid_windows</code></td><td>4115.5, 5</td><td>Motor speed, and how many of the 5 windows were usable</td></tr>
+  </table></div>
+  </div></div>
+</div></section>
+
+<section class="band lesson" id="l5"><div class="wrap">
+  <div class="head"><div class="num">5</div><div>
+  <h2>server.py part 1: listen and save (MQTT → database)</h2>
+  <div class="cols">
+    <p><b>Listening.</b> <code>start_mqtt()</code> logs in to the broker and subscribes. <code>loop_start()</code> runs the connection in a background thread, which also reconnects by itself if the link drops. Each arriving message calls <code>on_message</code>, which calls <code>save_message</code>.</p>
+    <p><b>Saving.</b> Every message gets a row in the <code>messages</code> table, even a broken one, which is saved with an <code>error</code> note. Nothing that arrives is thrown away, so you can always audit it later.</p>
+    <p><b>Three questions per message.</b> (1) <b>Delay</b>: received time minus <code>sent_ms</code>. (2) <b>Is it new?</b> If a row with the same motor, <code>boot</code> and <code>seq</code> already exists, it is a repeat. (3) <b>Is it the latest?</b> New, and either a higher <code>seq</code> or a different <code>boot</code> (the ESP32 restarted). Only the latest counts for the dashboard and the alerts.</p>
+    <p><b>Lost reports</b> come from gaps in <code>seq</code>. Receiving 1, 2, 4, 5 means expecting 5 − 1 + 1 = 5 and getting 4, so 1 lost. A late arrival fills the gap and the count drops back. This is how a QoS 0 system can still report its own reliability.</p>
+  </div>
+<pre># server.py, inside save_message(): the three questions
+delay = row["received_ms"] - row["sent_ms"]                       # 1. how long did it take?
+seen = con.execute("SELECT 1 FROM messages WHERE motor=? AND boot=? AND seq=? ...")
+row["is_new"] = int(not seen and not retained)                     # 2. not a repeat
+row["accepted"] = int(row["is_new"] and (                          # 3. the newest report?
+    state is None or row["boot"] != state["boot"] or row["seq"] &gt; state["seq"]))</pre>
+  <h3>Alerts, worked out from what was saved</h3>
+  <div class="tbl"><table>
+    <tr><th>Alert</th><th>Rule</th><th>Why that rule</th></tr>
+    <tr><td>THREE_UNHEALTHY</td><td>3 UNHEALTHY reports with consecutive <code>seq</code> numbers</td><td>One bad reading can be a knock; three in a row (about 3 minutes) is a trend</td></tr>
+    <tr><td>NO_SPEED</td><td>Latest verdict is NO_SPEED</td><td>The ESP32 could not measure speed: a sensing problem, not a motor fault</td></tr>
+    <tr><td>SILENT</td><td>No report for 3 minutes</td><td>Three missed checks: Wi-Fi down, ESP32 off or broker down</td></tr>
+  </table></div>
+  </div></div>
+</div></section>
+
+<section class="band lesson alt" id="l6"><div class="wrap">
+  <div class="head"><div class="num">6</div><div>
+  <h2>server.py part 2: answer the browser (HTTP)</h2>
+  <div class="cols">
+    <p><b>HTTP</b> is the language of the web: the browser sends a request such as <code>GET /motors</code>, and the server replies with a status (200 OK, 404 not found) and some data. <b>FastAPI</b> turns each Python function marked <code>@app.get("/...")</code> into one such address, and turns the dictionary it returns into JSON.</p>
+    <p><b>Polling.</b> The dashboard asks again every 5 seconds. It is simple and robust, but costs a request even when nothing has changed and adds up to 5 s of delay. The alternative is a push connection (WebSocket), which is a fair "future work" point.</p>
+    <p><b>Local only.</b> The server listens on <code>127.0.0.1</code>, so only your Mac can open the dashboard; nobody else on the Wi-Fi can. It also tells the browser to run only its own scripts (Content-Security-Policy) and never to cache data.</p>
+    <p><b>The API is also your data publishing.</b> Component 1 asks for "data storage and/or publishing via APIs". <code>/export.csv</code> gives every stored report as a spreadsheet; <code>/motors/M04/stats</code> gives the network statistics as JSON.</p>
+  </div>
+  <div class="tbl"><table>
+    <tr><th>Address</th><th>Gives back</th></tr>
+    <tr><td><code>/motors</code></td><td>Each motor's latest verdict, age and alerts</td></tr>
+    <tr><td><code>/motors/M04/recent?limit=1000</code></td><td>The latest reports, for the charts</td></tr>
+    <tr><td><code>/motors/M04/stats</code></td><td>Delay, lost reports, bytes per day, false alarms</td></tr>
+    <tr><td><code>/motors/M04/diagnostics</code></td><td>Feature values against the healthy baseline</td></tr>
+    <tr><td><code>/export.csv</code></td><td>Everything, as a CSV file</td></tr>
+  </table></div>
+  </div></div>
+</div></section>
+
+<section class="band lesson" id="l7"><div class="wrap">
+  <div class="head"><div class="num">7</div><div>
+  <h2>How long from motor to screen</h2>
+  <p style="max-width:52em">Where does the time go between the motor changing and you seeing it? The network part is the smallest piece by far.</p>
+  <div class="timeline" aria-label="Timeline: capture 12 s, scoring 5.4 s, network 0.2 s, dashboard wait up to 5 s">
+    <div class="c1" style="width:53%">capture 12 s</div><div class="c2" style="width:24%">score 5.4 s</div><div class="c3" style="width:1%"></div><div class="c4" style="width:22%">dashboard wait 0–5 s</div>
+  </div>
+  <p style="font-size:14px;color:var(--soft)">Network (orange sliver): about 0.1–0.2 s median. Worst case total is about 22.6 s; checks start every 60 s.</p>
+  </div></div>
+</div></section>
+
+<section class="band lesson zone" id="report"><div class="wrap">
+  <h2>What to write in the report</h2>
+  <p style="max-width:52em">The brief asks for the prototype to be analysed for performance, scalability, complexity, efficiency, and security and privacy. These are your numbers and arguments for the networking part. Check every figure against your own final data before you submit.</p>
+  <div class="tbl"><table>
+    <tr><th>Asked for</th><th>Your evidence</th><th>Honest limitation</th></tr>
+    <tr><td>Performance</td><td>Median delay 73–199 ms (95% within 198–380 ms) across your M04 runs; 985 of 987 reports delivered (99.8 %); reporting interval 60.0 s</td><td>Delay depends on both clocks being right (NTP); it measures send-to-receive, not motor-to-screen</td></tr>
+    <tr><td>Efficiency</td><td>~720 B per report instead of ~96 kB of raw samples (about 130× less); about 1 MB per day per motor</td><td>JSON text is larger than a binary format would be</td></tr>
+    <tr><td>Scalability</td><td>Topic wildcard <code>motors/+/health</code>: new motors need no server change; one report per minute per motor is a very light load</td><td>The statistics are recomputed from every stored row each time; SQLite and one Mac are a single point of failure</td></tr>
+    <tr><td>Security and privacy</td><td>Broker requires a login; passwords kept out of the code and git; dashboard only reachable from the Mac; raw signals never leave the ESP32</td><td>Port 1883 is unencrypted, so anyone on the same Wi-Fi could read reports. Fix: TLS on port 8883 and per-device permissions (ACLs)</td></tr>
+    <tr><td>Reliability</td><td>TCP resends lost packets; the ESP32 retries reports from its queue; sequence numbers detect losses and duplicates</td><td>QoS 0: a report sent during a disconnect can be lost (and is then counted)</td></tr>
+    <tr><td>Complexity</td><td>The server is one file with three parts; the dashboard needs no external libraries</td><td>Hard-coded broker address in the firmware</td></tr>
+  </table></div>
+  <div class="cols">
+    <p><b>Match the marking criteria.</b> "Integration of hardware and software" (10%) rewards showing the whole chain working: the journey diagram above, plus a screenshot of the dashboard during a real UNHEALTHY episode. "Depth of the reporting" (30%) rewards design, planning, development and reproducibility: say why MQTT, why edge processing, why local SQLite, and how to rerun it (the commands in the README).</p>
+    <p><b>One finding worth discussing.</b> In <code>M04_restart_wed</code>, all 36 reports after the restart were UNHEALTHY while <code>config.json</code> labels M04 healthy, so 36 count as false alarms. Either the motor really changed, or the baseline no longer fits after the restart. Explaining which, with evidence, shows the critical analysis the top band asks for.</p>
+    <p><b>Declare AI use.</b> The brief requires it. State which tools you used, and for what (for example, refactoring the server code and drafting this guide), and cite them as the Library guidance says. The words in the report must be your own.</p>
+  </div>
+</div></section>
+
+<section class="band lesson" id="test"><div class="wrap">
+  <h2>Check yourself</h2>
+  <details><summary>Why can the ESP32 and the server both restart without breaking each other?</summary><p>They never talk directly; both connect to the broker. Each reconnects on its own (the firmware every 5 s, paho with growing waits), and the server subscribes again on every reconnect.</p></details>
+  <details><summary>The ESP32 uses QoS 0. How do you still know how many reports were lost?</summary><p>Every report carries <code>boot</code> and <code>seq</code>. Within one boot, a gap in the sequence numbers is a lost report: highest − lowest + 1 − number received.</p></details>
+  <details><summary>Why is 127.0.0.1 used for the dashboard but 192.168.1.230 in the firmware?</summary><p>127.0.0.1 means "this machine", so only the Mac itself can open the dashboard. The ESP32 is a different device, so it needs the Mac's address on the home network.</p></details>
+  <details><summary>What would you change first to make it secure on a shared network?</summary><p>Encrypt MQTT with TLS (port 8883) so reports cannot be read or faked on the Wi-Fi, and give each device permission only for its own topics.</p></details>
+  <details><summary>Where is the biggest delay between a fault and the screen?</summary><p>The 12 s capture and 5.4 s scoring on the ESP32, then up to 5 s waiting for the dashboard to poll. The network itself takes about 0.1–0.2 s.</p></details>
+  <footer style="margin-top:22px">Covers server_simple/server.py in the MODIP project. Figures come from your server/data/*.sqlite3 files as of 9 December 2026.</footer>
+</div></section>
+
+</body>
+</html>

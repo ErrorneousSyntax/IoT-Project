@@ -1,3 +1,7 @@
+// Recording firmware: streams raw samples over USB serial at 1 kHz.
+// Pipeline: sensors -> [main.cpp] -> USB serial -> analysis/core/record_baseline.py
+// Use env:radio_on for baselines, so Wi-Fi is active as it is in health.cpp.
+// Core 1 (loop) samples. Core 0 prints, and sends an MQTT test message every 5 s.
 #include <Arduino.h>
 
 #ifndef ENABLE_RADIO
