@@ -1,2 +1,0 @@
-cycle,windows,mean_rpm,current_mean_adc,euclidean_median,euclidean_alarm_fraction,euclidean_effect_size,mahalanobis_median,mahalanobis_alarm_fraction,mahalanobis_effect_size
-0,60,4650.547470833334,1456.7255749999997,2.5689483959734254,0.05,0.0,2.579743472474113,0.05,0.0
