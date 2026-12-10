@@ -77,7 +77,7 @@ footer{color:var(--soft);font-size:14px}
   <div class="wrap">
     <h2 style="margin-bottom:14px">Corrections to carry into the draft</h2>
     <ol>
-      <li><b>Keepalive:</b> the ESP32 used PubSubClient's 15 s default. After the evaluation flagged it, the firmware now sets 60 s (one line, <code>mqtt.setKeepAlive(60)</code>). Confirm reports still arrive after uploading.</li>
+      <li><b>Keepalive:</b> the ESP32 uses PubSubClient's 15 s default; 60 s is the server's setting. A 60 s keepalive was tried on the ESP32 and reverted after the connection appeared to drop (cause not confirmed). Treat it as future work.</li>
       <li><b>Dashboard:</b> <code>server.py</code> listens on 127.0.0.1, so only the Mac can open it. It is not open to the Wi-Fi.</li>
       <li><b>Bad messages:</b> stored and marked as errors, not rejected, so nothing that arrives is lost.</li>
       <li><b>Logins:</b> one broker account for the ESP32, one for the server.</li>
@@ -137,7 +137,7 @@ footer{color:var(--soft);font-size:14px}
       <li>QoS = how much delivery guarantee you pay for. The ESP32 publishes at QoS 0 (send once, no receipt) because PubSubClient only supports QoS 0.</li>
       <li>QoS is set per leg; the risky leg is ESP32 → broker. The server's QoS 1 subscription cannot raise it.</li>
       <li>Losses are measured instead: sequence number + boot ID reveal gaps.</li>
-      <li>Keepalive: a tiny ping so a dead connection is noticed and dropped. Was 15 s (library default), now 60 s; the broker drops the ESP32 after 90 s of silence.</li>
+      <li>Keepalive: a tiny ping every 15 s (library default) so a dead connection is noticed and dropped.</li>
     </ul></div>
     <div class="ev"><h3>Evidence</h3><ul>
       <li>Delivery 99.8 % (2 missing of 1,136)</li>
@@ -217,7 +217,7 @@ footer{color:var(--soft);font-size:14px}
   <div class="grid">
     <div><h3>Say</h3><ul>
       <li><b>Performance:</b> network delay is ~1 % of the 17.6 s from capture to server; capture and scoring dominate.</li>
-      <li><b>Efficiency:</b> 133× less data; headers ~14 %; keepalive pings ≈ 1.1 MB/day at 15 s, ≈ 0.27 MB/day after the change to 60 s (estimates).</li>
+      <li><b>Efficiency:</b> 133× less data; headers ~14 %; keepalive pings ≈ 1.1 MB/day at 15 s (estimate).</li>
       <li><b>Scalability:</b> inbound (devices) and outbound (viewers) are decoupled; viewers only add database reads.</li>
       <li><b>Complexity:</b> server is one file in three parts; no external dashboard libraries.</li>
       <li><b>Security:</b> logins, passwords out of the code, dashboard local-only, raw data on device.</li>
@@ -232,7 +232,7 @@ footer{color:var(--soft);font-size:14px}
       <li>Delay includes the NTP clock offset (negative values down to −27 ms).</li>
       <li>Unencrypted: reports and password readable on the Wi-Fi; anyone could publish fake reports. Future: TLS on 8883, a login or certificate per device, topic rules.</li>
       <li>Energy per report not measured.</li>
-      <li>Found and fixed: the 15 s keepalive cost an estimated 1.1 MB/day of pings; setting 60 s cuts this to about 0.27 MB/day (estimate from the protocol rules, not measured).</li>
+      <li>The 15 s keepalive costs an estimated 1.1 MB/day of pings. 60 s would cut this to about 0.27 MB/day, but a first attempt seemed to drop the connection and was reverted; it needs a controlled test (future work).</li>
     </ul></div>
   </div>
 </div></section>
