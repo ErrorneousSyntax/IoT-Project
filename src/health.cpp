@@ -1,5 +1,5 @@
 // Live firmware (env:health).
-// Pipeline: MPU6050 + current sensor -> [health.cpp] -> MQTT motors/M04/health -> server/
+// Pipeline: MPU6050 + current sensor -> [health.cpp] -> MQTT motors/M04/health -> server_simple/
 // Every 60 s, or on an MQTT "check" command or serial 'c': record 12 s at 1 kHz, score it
 // with health_math.h, publish the result, then clear the samples.
 // Core 1 (loop) samples and scores. Core 0 (mqtt_task) handles all MQTT traffic.

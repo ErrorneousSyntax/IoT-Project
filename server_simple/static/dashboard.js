@@ -1,4 +1,4 @@
-// Web dashboard. Pipeline: main.py REST API -> [dashboard.js] -> browser.
+// Web dashboard. Pipeline: server.py REST API -> [dashboard.js] -> browser.
 // Five pages, chosen by the URL hash (#overview, #diagnostics, #speed, #history, #network).
 // Every 5 s it fetches fresh JSON and rebuilds the page as an HTML string.
 // It only displays results: the ESP32 makes every health decision.

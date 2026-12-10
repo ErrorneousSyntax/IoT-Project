@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start the simple MODIP server:  bash server_simple/start.sh   (extra options are passed on)
+# Start the MODIP server:  bash server_simple/start.sh   (extra options are passed on)
 set -e
 cd "$(dirname "$0")"
 if [ -z "$MQTT_SERVER_PASS" ] && [[ " $* " != *" --no-mqtt "* ]]; then

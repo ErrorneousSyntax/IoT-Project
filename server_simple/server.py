@@ -1,11 +1,11 @@
-"""MODIP server, simple version. The whole server is this one file.
+"""MODIP server: receives ESP32 health reports, stores them and serves the dashboard.
 
 What it does, in three parts:
   1. MQTT   : listen for health reports the ESP32 publishes to motors/<motor>/health
   2. SQLite : save every report in a database file, and work out alerts and statistics
   3. Web    : answer the dashboard's questions (JSON over HTTP) and serve the dashboard page
 
-Run:   python server.py                      (asks nothing; set MQTT_SERVER_PASS first)
+Run:   python server.py                      (set MQTT_SERVER_PASS first)
        python server.py --db data/M04_restart_wed.sqlite3
        python server.py --no-mqtt            (dashboard only, no broker needed)
 Then open http://127.0.0.1:8000

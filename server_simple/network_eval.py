@@ -10,7 +10,7 @@ Run from the project folder:   .venv/bin/python server_simple/network_eval.py
 
 Measured here: network delay (device send -> Mac receive), on-device scoring time,
 report interval, payload size, delivery rate, command-to-report time.
-Estimated (clearly labelled): protocol header overhead and the raw-data alternative.
+Estimated (labelled as estimates): protocol header overhead and the raw-data alternative.
 Not measured: power, radio airtime.
 """
 import json

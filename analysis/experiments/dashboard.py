@@ -1,7 +1,7 @@
 """Live serial plots and CSV replay, for checking the sensors on the bench.
 
 Pipeline: side tool, not used for the M04 results. Reads src/main.cpp output over USB.
-The web dashboard is separate, in server/static/. Run with --help for options.
+The web dashboard is separate, in server_simple/static/. Run with --help for options.
 """
 import argparse
 import csv

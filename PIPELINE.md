@@ -12,7 +12,7 @@ sensors > src/main.cpp > USB > record_baseline.py > data/runs/*.csv
 
 LIVE (every 60 s, or on a "check" command)
 sensors > src/health.cpp + health_math.h > MQTT motors/M04/health > Mosquitto
-        > messaging.py > db.py (SQLite) > main.py (REST) > dashboard.js (browser)
+        > server_simple/server.py (MQTT in, SQLite, REST) > dashboard.js (browser)
 ```
 
 ## How one check is scored
@@ -35,8 +35,10 @@ sensors > src/health.cpp + health_math.h > MQTT motors/M04/health > Mosquitto
 | `analysis/core/record_baseline.py` | Record the healthy runs |
 | `analysis/core/health_index.py` | Fit a baseline, or score recordings |
 | `analysis/core/export_model.py` | Turn the baseline into `model.h` |
-| `server/messaging.py`, `db.py`, `main.py` | MQTT in, SQLite storage, REST out |
-| `server/static/` | Web dashboard |
+| `server_simple/server.py` | MQTT in, SQLite storage, REST out |
+| `server_simple/static/` | Web dashboard |
+| `server_simple/network_eval.py` | Network figures and tables from the M04 databases |
+| `analysis/experiments/design_prediction.py` | Anti-alias filter and 6X prediction against measurement |
 | `analysis/core/plot_zscores.py` | Plot which features shifted |
 | `analysis/experiments/validate_speed.py` | Check ripple speed against the encoder (M02) |
 | `analysis/experiments/ablation.py` | Compare sensors, distances and shrinkage (M02, M03) |
@@ -59,14 +61,15 @@ From the project folder, with Mosquitto running and the serial monitor closed.
 ~/.platformio/penv/bin/pio run -e health -t upload
 
 # 3. Start the server, then open http://127.0.0.1:8000
-bash server/start.sh
+bash server_simple/start.sh
 
-# 4. Report figures (--mqtt-log plots only UNHEALTHY checks made with the current baseline)
-.venv/bin/python analysis/core/plot_zscores.py --motor M04 --mqtt-log data/M04_mqtt.log
+# 4. Report figures
+.venv/bin/python analysis/core/plot_zscores.py --motor M02 --cycle 1
+.venv/bin/python server_simple/network_eval.py
+.venv/bin/python analysis/experiments/design_prediction.py
 .venv/bin/python analysis/experiments/validate_speed.py
 .venv/bin/python analysis/experiments/ablation.py
 
 # 5. Tests
-server/.venv/bin/python -m unittest discover -s server/tests
-.venv/bin/python -m unittest discover -s tests -p test_health_math.py
+.venv/bin/python -m unittest discover -s tests
 ```

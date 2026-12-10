@@ -29,7 +29,7 @@ class DashboardTests(unittest.TestCase):
             source = Path(folder) / 'input.csv'
             output = Path(folder) / 'output.csv'
             source.write_text('time_us,ax,ay,az,gx,gy,gz,adc_raw\n1000,0,0,1,0,0,0,2048\n2000,0,0,1,0,0,0,2049\n')
-            args = SimpleNamespace(input=str(source), record=str(output), time_unit='us')
+            args = SimpleNamespace(input=str(source), record=str(output), time_unit='us', duration=None)
             reader = dashboard.Reader(args)
             reader.run()
             self.assertEqual(reader.samples.qsize(), 2)
