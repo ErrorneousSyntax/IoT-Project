@@ -147,7 +147,6 @@ def window_spectra(window):
 
 
 def estimate_rotation_hz(frequencies, power, search_band):
-    def estimate_rotation_hz(frequencies, power, search_band):
     """Estimate motor speed f1 (turns per second) from the 6X current ripple.
 
     frequencies and power are (1001,), one entry per FFT bin. Returns None when no
