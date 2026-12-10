@@ -1,5 +1,7 @@
 # MODIP
 
+Built on PlatformIO
+
 Motor health monitoring. Start with [PIPELINE.md](PIPELINE.md).
 
 ## Bench dashboard
